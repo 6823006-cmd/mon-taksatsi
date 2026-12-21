@@ -2,7 +2,7 @@ name: Store checks
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, codex/turso-storage]
   pull_request:
     branches: [develop]
 
@@ -29,3 +29,38 @@ jobs:
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/store-browser/node_modules/playwright"
           npm --prefix backend test
+
+  remote-storage:
+    name: libSQL storage cutover checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm --prefix backend ci --omit=dev
+      - name: Run against a disposable libSQL server
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          release=https://github.com/tursodatabase/libsql/releases/download/libsql-server-v0.24.32
+          archive=libsql-server-x86_64-unknown-linux-gnu.tar.xz
+          curl -fsSLO "$release/$archive"
+          printf '%s  %s\n' 71720fc8648c19efef416efebd47145ef59b62e198770533530a858e1336879f "$archive" | sha256sum -c -
+          mkdir libsql-server
+          tar -xJf "$archive" --strip-components=1 -C libsql-server
+          ./libsql-server/sqld --db-path "$RUNNER_TEMP/store-fixture" --http-listen-addr 127.0.0.1:8089 > "$RUNNER_TEMP/sqld.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          export TURSO_TEST_URL=http://127.0.0.1:8089
+          for attempt in {1..25}; do
+            if curl -s -o /dev/null --max-time 1 "$TURSO_TEST_URL"; then break; fi
+            sleep 1
+          done
+          cd "$GITHUB_WORKSPACE"
+          node --test backend/test/store-migration.test.js

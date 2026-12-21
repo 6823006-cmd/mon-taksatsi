@@ -8,6 +8,8 @@ const { createHash, createHmac, timingSafeEqual, randomUUID } = require("node:cr
 const path = require("node:path");
 const { text, validInteger } = require("./lib/validation");
 const { storagePaths } = require("./lib/storage");
+const { usesTurso } = require("./lib/turso-store");
+const { createProductUploads } = require("./services/product-uploads");
 const { registerCatalogRoutes } = require("./routes/catalog");
 
 require("dotenv").config({ path: path.join(__dirname, ".env") });
@@ -22,7 +24,8 @@ const { sendOrderEmail } = require("./services/order-email");
 const app = express();
 const wire = createWirePayments(db, transaction);
 const PORT = process.env.PORT || 3000;
-const uploadDirectory = storagePaths().uploads;
+const remoteStorage = usesTurso();
+const uploads = createProductUploads(db, { remote: remoteStorage, directory: remoteStorage ? null : storagePaths().uploads });
 
 const production = process.env.NODE_ENV === "production";
 const onRender = process.env.RENDER === "true";
@@ -92,7 +95,7 @@ app.use(express.json({ limit: "100kb" }));
 app.use(compression({
   filter: (req, res) => !req.path.startsWith("/api/") && compression.filter(req, res)
 }));
-app.use("/product-images", express.static(uploadDirectory, { index: false, immutable: true, maxAge: "1y" }));
+app.use("/product-images", uploads.serve);
 app.use(express.static(path.join(__dirname, "..", "src")));
 
 // ======================================
@@ -274,7 +277,7 @@ app.post("/api/admin/logout", requireAdmin, (req, res) => {
   success(res);
 });
 
-registerCatalogRoutes(app, { db, uploadDirectory, requireAdmin, rateLimit, transaction, audit, success, failure });
+registerCatalogRoutes(app, { db, uploads, requireAdmin, rateLimit, transaction, audit, success, failure });
 
 // ======================================
 // ЗАХИАЛГА ҮҮСГЭХ

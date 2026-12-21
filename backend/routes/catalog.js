@@ -1,14 +1,12 @@
 const express = require("express");
-const { createHash, randomUUID } = require("node:crypto");
-const fs = require("node:fs/promises");
-const path = require("node:path");
+const { imageName, uploadLimit } = require("../services/product-uploads");
 const { text, validInteger } = require("../lib/validation");
 const { productFields, formatProduct, validateProduct, productValues } = require("../services/catalog");
 
 // Каталогийн нийтийн болон админы API замуудыг Express-д бүртгэнэ.
-function registerCatalogRoutes(app, { db, uploadDirectory, requireAdmin, rateLimit, transaction, audit, success, failure }) {
+function registerCatalogRoutes(app, { db, uploads, requireAdmin, rateLimit, transaction, audit, success, failure }) {
   app.post("/api/admin/product-images", requireAdmin, rateLimit(60, 60_000),
-    express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: "3mb" }), async (req, res) => {
+    express.raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: uploadLimit }), async (req, res) => {
       const buffer = req.body;
       if (!Buffer.isBuffer(buffer) || buffer.length < 12) return failure(res, "JPEG, PNG эсвэл WebP зураг оруулна уу.");
       let extension;
@@ -17,16 +15,8 @@ function registerCatalogRoutes(app, { db, uploadDirectory, requireAdmin, rateLim
       if (req.is("image/webp") && buffer.toString("ascii", 0, 4) === "RIFF" &&
           buffer.toString("ascii", 8, 12) === "WEBP") extension = "webp";
       if (!extension) return failure(res, "Зургийн төрөл тохирохгүй байна.");
-      const name = createHash("sha256").update(buffer).digest("hex") + "." + extension;
-      await fs.mkdir(uploadDirectory, { recursive: true });
-      const destination = path.join(uploadDirectory, name);
-      const temporary = destination + "." + randomUUID() + ".tmp";
-      try {
-        await fs.writeFile(temporary, buffer, { flag: "wx" });
-        await fs.rename(temporary, destination);
-      } finally {
-        await fs.unlink(temporary).catch(error => { if (error.code !== "ENOENT") throw error; });
-      }
+      const name = imageName(buffer, extension);
+      await uploads.put(name, buffer);
       success(res, { image: "/product-images/" + name }, 201);
     }
   );

@@ -2,6 +2,8 @@
 
 Үндсэн сайт нь [ointaksatsi.shop](https://ointaksatsi.shop), кодын эх нь [GitHub-ийн develop салбар](https://github.com/6823006-cmd/mon-taksatsi/tree/develop). Одоогийн `ointaksatsi.onrender.com` үйлчилгээ болон түүнд холбосон custom domain-ийг ашиглана. `render.yaml` нь Free туршилтын тохиргоотой. Үйлдвэрлэлийн service-ийн бодит тохиргоог Dashboard-аас шалгана.
 
+Render Free-ээ ашиглахдаа [Turso руу өгөгдөл шилжүүлэх зааврыг](TURSO_CUTOVER.md) мөрдөнө. Доорх дараалал нь Render Persistent Disk ашиглах хувилбар юм.
+
 ## Нөөц баталгаажуулах
 
 1. Render Dashboard дээр `ointaksatsi.shop` холбогдсон `ointaksatsi.onrender.com` үйлчилгээний **Events**, **Settings**, **Disks**-ийг шалгана. Одоо ажиллаж буй commit, plan, mount, өгөгдлийн сан болон зурагны замыг тэмдэглэнэ. Автомат deploy-г **Off** байлгана. Нууц утга хуулж тараахгүй.

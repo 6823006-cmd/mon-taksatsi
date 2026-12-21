@@ -3,6 +3,7 @@ const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
 const { storagePaths } = require("./lib/storage");
+const { usesTurso, openTursoStore, SUPPORTED_SCHEMA } = require("./lib/turso-store");
 const { seedCatalog, reviseCatalogWarning, updateSalesCatalog, varyEstimatedStock } = require("./catalog-research.js");
 const { installSpringCatalog } = require("./spring-catalog.js");
 
@@ -10,6 +11,11 @@ const { installSpringCatalog } = require("./spring-catalog.js");
 // МОН ТАКСАЦИ ХХК
 // SQLite өгөгдлийн сангийн тохиргоо
 // ========================================
+
+if (usesTurso()) {
+    module.exports = openTursoStore();
+    return;
+}
 
 const dbPath = storagePaths().database;
 const existingDatabase = fs.existsSync(dbPath);
@@ -22,7 +28,7 @@ db.exec("PRAGMA foreign_keys = ON");
 db.exec("PRAGMA busy_timeout = 5000");
 
 const initialVersion = db.prepare("PRAGMA user_version").get().user_version;
-if (existingDatabase && initialVersion < 12) {
+if (existingDatabase && initialVersion < SUPPORTED_SCHEMA) {
     const backupDir = path.join(path.dirname(dbPath), "backups");
     fs.mkdirSync(backupDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
