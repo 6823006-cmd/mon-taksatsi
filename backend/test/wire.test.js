@@ -373,6 +373,8 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
         assert.equal(await page.locator(".mt-order-dialog[open]").count(), 0);
         assert.equal(await page.evaluate(() => sessionStorage.getItem("mon_taksatsi_pending_success")), null);
         assert.equal(await page.locator("[data-payment-state=paid]").count(), 0);
+        assert.equal((await page.locator('.mt-payment-steps [aria-current="step"]').textContent()).trim(), "QPay төлбөр");
+        assert.equal(await page.locator(".mt-payment-steps li:last-child .fa-check").count(), 0);
         if (!index) await screenshot("checkout-direct-payment-mobile.png");
         if (!index && screenshotDir) {
           await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });

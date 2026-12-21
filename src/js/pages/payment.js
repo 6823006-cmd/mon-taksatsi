@@ -25,7 +25,8 @@ const states = {
 export function paymentStepper(current, { offline = false } = {}) {
   const steps = [
     ["Сагс", "fa-cart-shopping"], ["Захиалгын мэдээлэл", "fa-clipboard"],
-    ...(offline ? [] : [["QPay төлбөр", "fa-circle-info"]]), ["Баталгаажуулалт", "fa-check"]
+    ...(offline ? [] : [["QPay төлбөр", "fa-circle-info"]]),
+    ["Баталгаажуулалт", current === (offline ? 2 : 3) ? "fa-check" : "fa-clipboard"]
   ];
   return `<ol class="mt-payment-steps${offline ? " mt-payment-steps--offline" : ""}" aria-label="Захиалгын үе шат">${steps
     .map(([label, icon], index) => `<li${index === current ? ' aria-current="step"' : ""}${index < current ? ' class="is-complete"' : ""}>
