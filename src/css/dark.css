@@ -1,0 +1,419 @@
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --store-ink: #f4efdf;
+  --store-muted: #bfcbbd;
+  --store-green: #bcd7a6;
+  --store-deep: #d9ebca;
+  --store-paper: #121e18;
+  --store-surface: #1b2b22;
+  --store-sage: #24392b;
+  --store-border: #3f5546;
+  --store-shadow: 0 6px 24px #07110c88;
+  --night-art: linear-gradient(105deg, var(--store-surface) 25%, #1b2b22ed 58%, #1b2b22b0);
+  --night-page-art: linear-gradient(100deg, var(--store-paper) 38%, #121e18e6 57%, #121e187a 85%, #121e185c);
+  --night-page-lighting:
+    radial-gradient(ellipse min(50rem, 85vw) 29rem at 50% 13rem, #82966429, transparent),
+    radial-gradient(ellipse min(50rem, 85vw) 28rem at 0% 100%, #557b4630, transparent),
+    radial-gradient(ellipse 75% 27rem at 52% 105%, #08130e82, transparent);
+  --store-edge-art: url("../images/nursery-edge-dark.webp");
+  --store-action-fill: linear-gradient(158deg, #38583f, #294532);
+  --store-action-hover: linear-gradient(158deg, #45694c, #35543d);
+  --store-action-edge: #66866b;
+  --store-action-hover-edge: #87a983;
+  --store-action-ink: #eef3e5;
+  --store-action-shadow: 0 2px 0 #0c1a13, 0 5px 12px #101b15a0;
+  --store-action-pressed: #08191065;
+}
+
+:root[data-theme="dark"] body {
+  background: var(--store-paper);
+  color: var(--store-ink);
+}
+
+html[data-theme="dark"] body > nav.mt-main-navbar.navbar {
+  --site-nav-link-surface: linear-gradient(180deg, #2c4032, #1b2b22);
+  --site-nav-menu-art: url("../images/menu-wide-pine.webp");
+  --site-nav-menu-art-width: 27rem;
+}
+
+html[data-theme="dark"] body > nav.mt-main-navbar .navbar-end .navbar-item {
+  border-color: var(--store-border);
+  box-shadow: 0 2px 0 #101d15;
+}
+
+html[data-theme="dark"] body > nav.mt-main-navbar .navbar-end .navbar-item[aria-current="page"] {
+  border-color: #809675;
+  box-shadow: 0 2px 0 #101d15;
+}
+
+html[data-theme="dark"] body > nav.mt-main-navbar :is(
+  .navbar-burger, .navbar-end .navbar-item:hover, .navbar-end .icon i, .mt-brand-label, .mt-brand-label > *
+) {
+  color: var(--store-ink) !important;
+}
+
+:root[data-theme="dark"] :is(.mt-brand-mark, .mt-footer-brand img):not(.oin-brand-emblem) {
+  filter: brightness(0) invert(0.91);
+}
+
+:root[data-theme="dark"] .mt-site-footer {
+  background: var(--store-surface);
+}
+
+:root[data-theme="dark"] .mt-nav-cart-count {
+  color: #142219;
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-hero {
+  background: radial-gradient(ellipse at 65% 42%, #324534, transparent 68%), #14221a;
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-hero::before {
+  opacity: 0.44;
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-scene {
+  background: url("../images/nursery-hero-dark.webp") center / cover no-repeat var(--store-surface);
+  box-shadow: 0 20px 55px #08140db3;
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-scene::after {
+  border-color: #fffefa43;
+}
+
+:root[data-theme="dark"] .mt-home-cinemagraph {
+  object-position: center;
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-categories a {
+  --category-tone: var(--store-sage);
+  background-image: linear-gradient(90deg, #1b2b22 63%, #1b2b227f), var(--category-art);
+  box-shadow: var(--store-shadow);
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-intro img {
+  background: #e9efe3;
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-intro a {
+  border-color: var(--store-border);
+  color: var(--store-green);
+}
+
+:root[data-theme="dark"] .mt-home .mt-home-intro a:hover {
+  background: var(--store-sage);
+}
+
+:root[data-theme="dark"] .mt-home :focus-visible {
+  outline-color: var(--store-green);
+}
+
+:root[data-theme="dark"] #app:not(:has(> :is(.mt-home, .shop-page))),
+:root[data-theme="dark"] :is(.mt-login, .admin-layout) {
+  background: var(--night-page-lighting) var(--store-paper);
+}
+
+:root[data-theme="dark"] :is(.store-about, .mt-orders-page) {
+  background: transparent !important;
+}
+
+:root[data-theme="dark"] :is(.mt-cart-page, .mt-checkout-page, #app:has(.store-policy)) {
+  background: var(--night-page-lighting),
+    var(--night-page-art) var(--store-art-frame),
+    linear-gradient(180deg, transparent 50%, var(--store-paper) 100%) var(--store-art-frame),
+    var(--store-botanical-art) var(--store-art-frame) var(--store-paper) !important;
+}
+
+:root[data-theme="dark"] .care-page { --care-scene-opacity: 0.28; }
+
+
+:root[data-theme="dark"] :is(.store-about, .mt-orders-page, .mt-cart-page, .care-page, .mt-checkout-page)::before,
+:root[data-theme="dark"] :is(.store-about, .mt-orders-page)::after,
+:root[data-theme="dark"] .shop-container::before {
+  opacity: 0.64;
+}
+
+@media (min-width: 1360px) {
+  :root[data-theme="dark"] .mt-home .mt-home-hero::before {
+    inset-block-end: -7rem;
+    inset-inline-start: -1.5rem;
+    height: min(90%, 40rem);
+    width: min(25vw, 26rem);
+  }
+
+  :root[data-theme="dark"] :is(.store-about, .mt-orders-page, .mt-cart-page)::before,
+  :root[data-theme="dark"] :is(.store-about, .mt-orders-page)::after,
+  :root[data-theme="dark"] .shop-container::before {
+    background-position: left bottom;
+    background-size: auto 88%;
+  }
+}
+
+:root[data-theme="dark"] .shop-page .shop-sidebar {
+  background: var(--night-art), url("../images/catalog-reliefs/filter-relief.webp")
+    right top / auto 13.5rem no-repeat var(--store-surface) !important;
+}
+
+:root[data-theme="dark"] .shop-page {
+  --catalog-lower-art: url("../images/menu-wide-pine.webp");
+  --catalog-lower-art-size: min(88%, 22rem) auto;
+  background:
+    linear-gradient(100deg, var(--store-paper) 45%, #121e18c9) var(--store-art-frame),
+    linear-gradient(180deg, transparent 32%, var(--store-paper) 95%) var(--store-art-frame),
+    var(--store-botanical-art) var(--store-art-frame) var(--store-paper) !important;
+}
+
+:root[data-theme="dark"] .store-product-card .shop-card-info {
+  background: var(--night-art), var(--product-card-art) right center / cover no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .store-product-card .shop-card-image:not(.store-catalog-cutout) {
+  background: var(--store-sage);
+}
+
+:root[data-theme="dark"] :is(.shop-page .shop-care-link, .shop-page #clear-filters) {
+  --store-action-fill: linear-gradient(150deg, #293c2e, #1f3026);
+  --store-action-hover: linear-gradient(150deg, #344e3a, #293f30);
+  --store-action-edge: #49644f;
+  --store-action-ink: #dfebd3;
+  --store-action-shadow: 0 2px 0 #101d16;
+}
+
+:root[data-theme="dark"] .mt-home-button span {
+  background: #ffffff1a;
+}
+
+:root[data-theme="dark"] .store-stock {
+  background: #493540;
+  color: #f2dce8;
+}
+
+:root[data-theme="dark"] .store-stock[data-empty="true"] {
+  background: #4a302a;
+  color: #ffd4c3;
+}
+
+:root[data-theme="dark"] .care-page :is(.care-fact[data-art], .care-step[data-step], .store-detail-info) {
+  background: var(--night-art), var(--care-art) right center / cover no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .care-page .care-warning-advice {
+  --warning-bg: #2c232d;
+  --warning-end: #3d293b;
+  --warning-edge: #67465e;
+  --warning-accent: #edaed5;
+  --warning-title: #f8deef;
+  --warning-ink: #e8d3e2;
+  --warning-icon: #472d44;
+  --warning-glow: #e894c738;
+}
+
+:root[data-theme="dark"] .care-page .care-warning:not(.care-warning-advice) :is(h3, p) {
+  color: #f8dfad;
+}
+
+:root[data-theme="dark"] :is(.store-about-intro, .mt-orders-hero) {
+  background: var(--night-art), var(--store-botanical-art) right center / cover no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .store-info-grid article {
+  background: var(--night-art), var(--about-card-art) right center / cover no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] :is(.store-about-nursery, .store-about-reach, .store-about-registration) {
+  background: linear-gradient(112deg, var(--store-surface) 38%, #1b2b22ed 71%, #1b2b22b8),
+    var(--about-detail-art) right center / cover no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] :is(.store-info-grid p, .admin-photo-picker-selection) {
+  color: var(--store-muted);
+}
+
+:root[data-theme="dark"] :is(
+  .store-nursery-facts > div, .store-about .store-about-phones a:not(.store-primary-link),
+  .mt-cart-quantity, .mt-login-symbol, .mt-login-toggle:hover
+) {
+  background: var(--store-sage);
+  color: var(--store-ink);
+}
+
+:root[data-theme="dark"] :is(
+  .mt-cart-summary, .mt-checkout-page .mt-checkout-form,
+  .mt-checkout-page .mt-checkout-summary, .mt-orders-lookup
+) {
+  background: var(--night-art), var(--store-panel-art) right top / min(100%, 26rem) auto no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .mt-cart-products {
+  --cart-row-art: url("../images/cart-row-basket-dark.webp");
+  --cart-row-art-opacity: 0.82;
+}
+
+:root[data-theme="dark"] .mt-cart-empty-copy {
+  background: var(--night-art), url("../images/cart-copy-relief.webp") right center / cover no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .mt-cart-empty-art:not(.mt-basket-scene) {
+  background-image: url("../images/cart-basket-dark.webp");
+  background-color: var(--store-surface);
+}
+
+:root[data-theme="dark"] .mt-cart-empty-art::after {
+  border-color: #fffefa43;
+}
+
+@media (max-width: 600px) {
+  :root[data-theme="dark"] .mt-cart-empty-art {
+    background-position: center 30%;
+  }
+}
+
+:root[data-theme="dark"] .mt-orders-state.mt-orders-empty {
+  background: var(--night-art), url("../images/orders-empty-relief.webp")
+    right center / min(100%, 46rem) auto no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .mt-orders-state-icon {
+  background: var(--store-sage);
+  color: var(--store-green);
+}
+
+:root[data-theme="dark"] :is(
+  .mt-checkout-page .mt-checkout-field :is(input, textarea, select),
+  .mt-orders-page .mt-orders-form input, .mt-login-card input,
+  .admin-layout .admin-panel-group :is(.input, .textarea)
+) {
+  border-color: var(--store-border);
+  background: var(--store-paper);
+  color: var(--store-ink);
+}
+
+:root[data-theme="dark"] :is(.mt-orders-form input, .mt-login-card input)::placeholder {
+  color: var(--store-muted);
+}
+
+:root[data-theme="dark"] .mt-order-dialog {
+  --order-dialog-art: url("../images/nursery-edge-dark.webp");
+  --order-dialog-panel: #1a2a21;
+  --order-dialog-edge: #657f64;
+  --order-dialog-accent: #c5e1af;
+  --order-dialog-emblem: #314c37;
+  --order-dialog-ticket: #122118;
+  --order-dialog-hero: linear-gradient(115deg, #243b2d, #17281e);
+  --order-dialog-backdrop: #080f0bcc;
+}
+
+:root[data-theme="dark"] .mt-orders-progress-box {
+  border-color: var(--store-border);
+  background: var(--store-surface);
+  color: var(--store-ink);
+}
+
+:root[data-theme="dark"] .mt-orders-progress {
+  --current-ring-track: #617963;
+  --current-ring-glow: #a2c4a44d;
+  --current-ring-head: #fff;
+  --current-ring-tail: #b6dbae;
+}
+
+:root[data-theme="dark"] .mt-orders-card .mt-orders-progress-box {
+  background: var(--store-paper);
+}
+
+:root[data-theme="dark"] .mt-orders-status[data-tone="shipping"] {
+  background: #493a25;
+  color: #ffe1a8;
+}
+
+:root[data-theme="dark"] .mt-orders-status[data-tone="new"] {
+  background: #243e48;
+  color: #cce7ef;
+}
+
+:root[data-theme="dark"] .mt-orders-status:is([data-tone="confirmed"], [data-tone="complete"]) {
+  background: #304a36;
+  color: #daedcf;
+}
+
+:root[data-theme="dark"] .mt-orders-status[data-tone="cancelled"] {
+  background: #492d2a;
+  color: #ffd5c8;
+}
+
+:root[data-theme="dark"] .mt-orders-progress-box :is(h2, h3, p, strong) {
+  color: var(--store-ink);
+}
+
+:root[data-theme="dark"] .mt-login {
+  --login-photo: url("../images/login-botanical-dark.webp");
+  --login-photo-tone: #102318;
+  --login-photo-ink: #f4efdf;
+  --login-photo-wash: #08150dc4;
+  --login-frame: #fffefa62;
+  --login-panel-edge: #5e725d;
+  --login-input-fill: var(--store-paper);
+  --login-edge-art: var(--store-edge-art);
+  color: var(--store-ink);
+}
+
+:root[data-theme="dark"] :is(.mt-login-back, .mt-login-brand, .mt-login-toggle) {
+  color: var(--store-green);
+}
+
+:root[data-theme="dark"] :is(.mt-login-brand img, .admin-brand-icon img):not(.oin-brand-emblem) {
+  filter: brightness(0) invert(0.91);
+}
+
+:root[data-theme="dark"] .admin-layout {
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] .admin-layout :is(.admin-panel[data-section-art], .admin-panel-group, .admin-stat-card, .admin-status-panel,
+  .admin-overview-panel[data-artwork], .admin-recent-orders, .admin-status-total) {
+  background: var(--store-surface);
+}
+
+:root[data-theme="dark"] .admin-layout :is(.admin-panel[data-section-art], .admin-panel-group) {
+  background:
+    linear-gradient(100deg, var(--store-surface) 30%, #1b2b22c2 70%, #1b2b2290),
+    var(--store-edge-art) right 0.6rem top / auto clamp(13rem, 32vw, 25rem) no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .admin-layout .admin-panel-group[data-order-art="filters"] {
+  background-size: auto, auto 125%;
+}
+
+:root[data-theme="dark"] .admin-layout :is(.admin-stat-card, .admin-overview-panel[data-artwork]) {
+  background: var(--night-art), var(--admin-card-art) right center / auto 110% no-repeat var(--store-surface);
+}
+
+:root[data-theme="dark"] .admin-layout .admin-stat-card i {
+  background: var(--store-sage);
+}
+
+:root[data-theme="dark"] .admin-layout .admin-orders-list .table {
+  --bulma-table-background-color: var(--store-surface);
+}
+
+:root[data-theme="dark"] .admin-layout .table {
+  --bulma-table-striped-row-even-background-color: var(--store-sage);
+}
+
+:root[data-theme="dark"] .admin-sidebar-art {
+  opacity: 0.54;
+}
+
+:root[data-theme="dark"] .admin-photo-picker {
+  border-color: #66866b;
+  background: #121e18f0;
+}
+
+:root[data-theme="dark"] .admin-photo-picker:is(:hover, :focus-within) {
+  background: var(--store-sage);
+}
+
+:root[data-theme="dark"] :is(.shop-page .shop-add-button:disabled, .store-detail .shop-add-button:disabled) {
+  background: var(--store-sage);
+  color: var(--store-muted);
+}
+

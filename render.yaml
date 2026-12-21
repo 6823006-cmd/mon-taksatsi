@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: mon-taksatsi
+    runtime: node
+    plan: free
+    region: singapore
+    branch: develop
+    buildCommand: npm --prefix backend ci --omit=dev
+    startCommand: npm --prefix backend start
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: "0.0.0.0"
+      - key: PAYMENTS_ENABLED
+        value: "0"
+      - key: DB_PATH
+        value: /tmp/mon-taksatsi.db
+      - key: UPLOAD_DIR
+        value: /tmp/mon-taksatsi-product-images
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ORDER_ACCESS_SECRET
+        generateValue: true

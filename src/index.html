@@ -1,53 +1,143 @@
 
 <!DOCTYPE html>
 <html lang="mn" data-theme="light">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Мон Таксаци | Мод, суулгац</title>
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
-    <!-- Bulma CSS -->
+    <title>Ойн Таксаци | Мод, суулгац</title>
+    <link rel="icon" type="image/webp" href="./images/oin-taksatsi-emblem.webp">
+
+    <script src="./js/theme.js"></script>
+    <link rel="stylesheet" href="./css/fonts.css">
+
+    <!-- Үндсэн CSS -->
     <link rel="stylesheet" href="./css/main.css">
+    <link rel="stylesheet" href="./css/account.css">
+    <link rel="stylesheet" href="./css/home.css">
+    <link rel="stylesheet" href="./css/store.css">
+    <link rel="stylesheet" href="./css/dark.css">
+    <link rel="stylesheet" href="./css/botanical.css">
+    <link rel="stylesheet" href="./css/forest-about.css">
+    <link rel="stylesheet" href="./css/care-experience.css">
 
     <!-- Font Awesome -->
-    <link rel="stylesheet"
-          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="./css/icons.css">
+
 </head>
 
 <body>
 
-    <!-- Навигацийн цэс -->
-    <nav class="navbar is-success" role="navigation">
+    <!-- Үндсэн навигацийн цэс -->
+    <nav class="navbar is-success mt-main-navbar"
+         role="navigation"
+         aria-label="Үндсэн цэс">
+
         <div class="navbar-brand">
-            <a class="navbar-item" href="#/">
-                <strong>Мон Таксаци ХХК</strong>
+
+            <a class="navbar-item aj-brand" href="#/">
+                <span class="oin-brand-symbol" style="--oin-mark-size: 54px"><img class="oin-brand-emblem" src="./images/oin-taksatsi-emblem.webp" alt="" width="54" height="54"></span>
+                <span class="mt-brand-label">
+                    <strong>Ойн Таксаци</strong>
+                    <span>Ногоон ирээдүйн төлөө</span>
+                </span>
             </a>
+
+            <a
+                role="button"
+                class="navbar-burger"
+                aria-label="Цэс нээх"
+                aria-expanded="false"
+                aria-controls="mainNavbar"
+                tabindex="0"
+            >
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+            </a>
+
         </div>
 
-        <div class="navbar-menu is-active" style="display: flex;">
-            <div class="navbar-start">
-                <a class="navbar-item" href="#/">Нүүр</a>
-                <a class="navbar-item" href="#/products">Бүтээгдэхүүн</a>
-                <a class="navbar-item" href="#/about">Бидний тухай</a>
-                <a class="navbar-item" href="#/care">Арчилгааны зөвлөмж</a>
+        <div id="mainNavbar" class="navbar-menu">
+
+            <div class="navbar-end">
+
+                <a class="navbar-item" href="#/">
+                    Нүүр
+                </a>
+
+                <a class="navbar-item" href="#/products">
+                    Бүтээгдэхүүн
+                </a>
+
+                <a class="navbar-item" href="#/about">
+                    Бидний тухай
+                </a>
 
                 <a class="navbar-item" href="#/cart">
                     <span class="icon">
                         <i class="fa-solid fa-cart-shopping"></i>
                     </span>
                     <span>Сагс</span>
+                    <span id="mt-nav-cart-count" class="mt-nav-cart-count" aria-live="polite" aria-label="Сагсан дахь тоо" hidden>0</span>
                 </a>
+
+                <a class="navbar-item" href="#/orders">
+                    <span class="icon">
+                        <i class="fa-regular fa-clipboard"></i>
+                    </span>
+                    <span>Захиалга шалгах</span>
+                </a>
+
             </div>
+
         </div>
+
     </nav>
 
-    <!-- Хуудасны үндсэн агуулга -->
-    <main id="app" class="section">
-    </main>
+    <div class="mt-home-shell mt-home-theme-bar">
+        <fieldset class="mt-home-theme" aria-label="Харагдац">
+            <label>
+                <input type="radio" name="site-theme" value="light" checked>
+                <span><i class="fa-solid fa-sun" aria-hidden="true"></i> Цайвар</span>
+            </label>
+            <label>
+                <input type="radio" name="site-theme" value="dark">
+                <span><i class="fa-solid fa-moon" aria-hidden="true"></i> Бараан</span>
+            </label>
+        </fieldset>
+    </div>
+
+    <!-- Үндсэн агуулга -->
+    <main id="app"></main>
+
+    <footer class="mt-site-footer" id="mt-site-footer">
+        <div class="mt-footer-container">
+            <div class="mt-footer-brand">
+                <span class="oin-brand-symbol" style="--oin-mark-size: 36px"><img class="oin-brand-emblem" src="./images/oin-taksatsi-emblem.webp" alt="" width="36" height="36" loading="lazy"></span>
+                <small>© 2026 Ойн Таксаци ХХК</small>
+            </div>
+            <nav class="mt-footer-links" aria-label="Доод холбоосууд">
+                <a class="mt-footer-phone" href="tel:+97688008145">
+                    <i class="fa-solid fa-phone" aria-hidden="true"></i>
+                    <span>Утас 8800-8145</span>
+                </a>
+                <a class="mt-footer-admin" id="account-link" href="#/login">
+                    <i class="fa-solid fa-lock" aria-hidden="true"></i>
+                    <span class="mt-footer-admin-label">Админ нэвтрэх</span>
+                </a>
+            </nav>
+        </div>
+    </footer>
 
     <!-- SPA Router -->
     <script type="module" src="./js/router.js"></script>
+
+    <script type="module" src="./js/navigation.js"></script>
 
 </body>
 </html>

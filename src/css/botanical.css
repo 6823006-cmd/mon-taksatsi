@@ -1,0 +1,38 @@
+.mt-home-atmosphere {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mt-home-atmosphere i {
+  --particle: #a6b986;
+  position: absolute;
+  left: var(--position);
+  top: var(--altitude);
+  width: .48rem;
+  height: .75rem;
+  background: var(--particle);
+  opacity: .3;
+  border-radius: 90% 10% 72% 28%;
+}
+.mt-home[data-season="spring"] .mt-home-atmosphere i { --particle: #e9c1b3; border-radius: 70% 50% 75% 15%; }
+.mt-home[data-season="autumn"] .mt-home-atmosphere i { --particle: #c68b57; }
+.mt-home[data-season="winter"] .mt-home-atmosphere i { --particle: #d1ddd0; width: .23rem; height: .23rem; border-radius: 50%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .mt-home-atmosphere i { animation: drift-botanical 12s var(--delay) ease-in-out infinite alternate; }
+  .mt-home-scene::before { translate: var(--hero-x, 0) var(--hero-y, 0); transition: translate .32s ease-out; }
+  .mt-home-atmosphere { translate: var(--leaf-x, 0) var(--leaf-y, 0); transition: translate .55s ease-out; }
+  @media (hover: hover) and (pointer: fine) {
+    #app .shop-page .store-product-card {
+      transition: transform .28s ease-out, translate .25s ease-out, box-shadow .25s ease-out;
+    }
+    :root[data-theme="dark"] #app .shop-page .store-product-card.has-spotlight {
+      transform: perspective(850px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    }
+  }
+}
+@keyframes drift-botanical {
+  from { transform: translate3d(-2vw, -1.1rem, 0) rotate(13deg); }
+  to { transform: translate3d(4vw, 2.7rem, 0) rotate(126deg); }
+}

@@ -1,6 +1,12 @@
 node_modules/
 .sass-cache/
 .DS_Store
+.env
+.env.*
+!.env.example
+backend/backups/
+backend/*.db*
+backend/product-images/
 
 bulma-1.0.4.zip
 bulma-1.0.4/

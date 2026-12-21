@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "sass": "sass --load-path=node_modules --watch src/scss/main.scss src/css/main.css"
+    "sass": "sass --style=compressed --load-path=node_modules --watch src/scss/main.scss src/css/main.css"
   },
   "keywords": [],
   "author": "",
@@ -16,6 +16,7 @@
     "sass": "^1.108.1"
   },
   "dependencies": {
-    "@fortawesome/fontawesome-free": "^7.3.1"
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "nodemailer": "^10.5.0"
   }
 }

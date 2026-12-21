@@ -1,0 +1,72 @@
+/* Font Awesome Free 7.3.1, Fonticons. See ../webfonts/font-awesome-license.txt. */
+@font-face {
+  font-family: "Font Awesome 7 Free";
+  src: url("../webfonts/fa-solid-900.woff2") format("woff2");
+  font-weight: 900;
+  font-display: block;
+}
+@font-face {
+  font-family: "Font Awesome 7 Free";
+  src: url("../webfonts/fa-regular-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+.fa-solid, .fa-regular {
+  display: inline-block;
+  font-family: "Font Awesome 7 Free";
+  font-style: normal;
+  font-variant: normal;
+  line-height: 1;
+  text-align: center;
+}
+.fa-solid { font-weight: 900; }
+.fa-regular { font-weight: 400; }
+.fa-solid::before, .fa-regular::before { content: var(--fa); content: var(--fa) / ""; }
+.fa-spin { animation: store-icon-spin 1s linear infinite; }
+@keyframes store-icon-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .fa-spin { animation: none; }
+}
+.fa-arrow-left { --fa: "\f060"; }
+.fa-arrow-down-wide-short { --fa: "\f160"; }
+.fa-arrow-right { --fa: "\f061"; }
+.fa-arrow-right-from-bracket { --fa: "\f08b"; }
+.fa-arrow-up-right-from-square { --fa: "\f08e"; }
+.fa-basket-shopping { --fa: "\f291"; }
+.fa-book-open { --fa: "\f518"; }
+.fa-box-open { --fa: "\f49e"; }
+.fa-boxes-stacked { --fa: "\f468"; }
+.fa-cart-plus { --fa: "\f217"; }
+.fa-cart-shopping { --fa: "\f07a"; }
+.fa-chart-column { --fa: "\e0e3"; }
+.fa-chart-pie { --fa: "\f200"; }
+.fa-check { --fa: "\f00c"; }
+.fa-circle-check { --fa: "\f058"; }
+.fa-circle-exclamation { --fa: "\f06a"; }
+.fa-circle-info { --fa: "\f05a"; }
+.fa-clipboard { --fa: "\f328"; }
+.fa-clipboard-list { --fa: "\f46d"; }
+.fa-clock-rotate-left { --fa: "\f1da"; }
+.fa-droplet { --fa: "\f043"; }
+.fa-eye { --fa: "\f06e"; }
+.fa-eye-slash { --fa: "\f070"; }
+.fa-image { --fa: "\f03e"; }
+.fa-inbox { --fa: "\f01c"; }
+.fa-leaf { --fa: "\f06c"; }
+.fa-location-dot { --fa: "\f3c5"; }
+.fa-moon { --fa: "\f186"; }
+.fa-lock { --fa: "\f023"; }
+.fa-pause { --fa: "\f04c"; }
+.fa-person { --fa: "\f183"; }
+.fa-phone { --fa: "\f095"; }
+.fa-play { --fa: "\f04b"; }
+.fa-seedling { --fa: "\f4d8"; }
+.fa-spinner { --fa: "\f110"; }
+.fa-sun { --fa: "\f185"; }
+.fa-trash-can { --fa: "\f2ed"; }
+.fa-truck { --fa: "\f0d1"; }
+.fa-tree { --fa: "\f1bb"; }
+.fa-triangle-exclamation { --fa: "\f071"; }
+.fa-user { --fa: "\f007"; }
+.fa-user-shield { --fa: "\f505"; }
+.fa-xmark { --fa: "\f00d"; }
