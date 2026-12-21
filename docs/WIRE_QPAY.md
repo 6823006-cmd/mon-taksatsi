@@ -35,7 +35,7 @@ npm.cmd --prefix backend start
 2. `npm --prefix backend ci --omit=dev` ажиллуулна. Caddy ашиглаж байгаа бол `STORE_DOMAIN`-д домэйноо өгнө. `deploy/Caddyfile` нь HTTPS хүсэлтийг `127.0.0.1:3000` руу дамжуулна.
 3. Wire Dashboard → тухайн project → **Webhook** хэсэгт **`https://<сайтын-домэйн>/api/webhooks/wire`** оруулна. Жишээлбэл `PUBLIC_BASE_URL` нь `https://shop.example.mn` бол URL нь **`https://shop.example.mn/api/webhooks/wire`** байна.
 4. `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` эвентүүдийг сонгоно. Wire-аас өгсөн нууцыг серверийн `WIRE_WEBHOOK_SECRET`-д хадгалаад `npm --prefix backend start` ажиллуулна. Сервер асаахад SQLite v11 шинэчлэл автоматаар хийгдэнэ.
-5. Dashboard дээр **Verify** дарна. Сервер гарын үсэгтэй `endpoint.verification` ping-д `204` буцаана. Wire нэг project-д нэг идэвхтэй endpoint зөвшөөрдөг. WAF ашигладаг бол Wire-ийн зааврын дагуу зөвхөн webhook замд `65.109.117.186` хаягийг зөвшөөрнө. [Wire Webhooks](https://docs.wire.mn/en/docs/guides/webhooks)
+5. Dashboard дээр **Verify** дарна. Сервер зөв гарын үсэгтэй `endpoint.verification` хүсэлтэд `200` буцаана. Зөвхөн URL баталгаажуулах бол `PAYMENTS_ENABLED=0` хэвээр байхад `WIRE_WEBHOOK_SECRET`-ийг тохируулж болно. Wire нэг project-д нэг идэвхтэй endpoint зөвшөөрдөг. WAF ашигладаг бол Wire-ийн зааврын дагуу зөвхөн webhook замд `65.109.117.186` хаягийг зөвшөөрнө. [Wire Webhooks](https://docs.wire.mn/en/docs/guides/webhooks)
 
 ## Захиалга ба нөөц
 

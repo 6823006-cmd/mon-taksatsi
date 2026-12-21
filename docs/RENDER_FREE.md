@@ -31,7 +31,7 @@ Node.js, Express нь HTML/CSS/JavaScript сайт болон API-г хамт а
 | `JWT_SECRET` | Санамсаргүй урт нууц. Blueprint автоматаар үүсгэнэ. |
 | `ORDER_ACCESS_SECRET` | JWT-ээс тусдаа санамсаргүй урт нууц. Blueprint автоматаар үүсгэнэ. |
 
-`PORT`, `RENDER`, `RENDER_EXTERNAL_URL`-ыг Render өөрөө өгнө. `TRUST_PROXY` болон `CORS_ORIGINS` нэмэх шаардлагагүй. Демо хувилбарт `WIRE_API_KEY`, `WIRE_WEBHOOK_SECRET`, `QPAY_MODE`, `QPAY_CLIENT_ID`, `QPAY_CLIENT_SECRET`, `QPAY_INVOICE_CODE`, `OIN_TAKSATSI_GMAIL_USER`, `OIN_TAKSATSI_GMAIL_APP_PASSWORD`, `OIN_TAKSATSI_ORDER_EMAIL`-ийг орхино. [Render орчны хувьсагч](https://render.com/docs/environment-variables)
+`PORT`, `RENDER`, `RENDER_EXTERNAL_URL`-ыг Render өөрөө өгнө. `TRUST_PROXY` болон `CORS_ORIGINS` нэмэх шаардлагагүй. Демо хувилбарт төлбөрийн API болон SMTP нууцуудыг орхино. Webhook URL баталгаажуулах үед `WIRE_WEBHOOK_SECRET`-ийг дангаар нь тохируулна. [Render орчны хувьсагч](https://render.com/docs/environment-variables)
 
 Гараар тохируулахдаа дараах командыг хоёр удаа ажиллуулж, нэг удаад үүссэн утгыг нэг талбарт хуулна. Утга clipboard-д очно.
 
@@ -58,7 +58,7 @@ Render Free унтах, дахин асах, deploy хийхэд SQLite-д ши�
 
 ## Webhook URL
 
-Одоохондоо Wire Dashboard-ийн **Webhook** хэсгийг идэвхжүүлэхгүй. Ирээдүйд ашиглах зам нь `https://<Render-ээс-олгосон-домэйн>/api/webhooks/wire`. Жишээлбэл Dashboard дээр `https://mon-taksatsi.onrender.com` гэж гарвал `https://mon-taksatsi.onrender.com/api/webhooks/wire` болно. `PAYMENTS_ENABLED=0` үед webhook нь `404` буцаана. [Wire Webhooks](https://docs.wire.mn/en/docs/guides/webhooks)
+Wire Dashboard-д `https://ointaksatsi.onrender.com/api/webhooks/wire` оруулна. URL баталгаажуулахдаа Render-ийн Environment хэсэгт тухайн endpoint-ийн `WIRE_WEBHOOK_SECRET`-ийг хадгалж, `PAYMENTS_ENABLED=0` хэвээр үлдээнэ. Зөв гарын үсэгтэй `endpoint.verification` хүсэлт `200` буцаана. Төлбөрийн эвентүүд идэвхгүй үед `404` буцаана. [Wire Webhooks](https://docs.wire.mn/en/docs/guides/webhooks)
 
 ## GitHub-д бэлтгэх
 

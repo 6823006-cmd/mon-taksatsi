@@ -49,9 +49,10 @@ app.use(cors({ origin: (origin, done) => done(null,
   !origin || allowedOrigins.has(origin) || (!production && localOrigin.test(origin))
 ) }));
 app.post("/api/webhooks/wire", express.raw({ type: "application/json", limit: "64kb", inflate: false }), async (req, res) => {
-  if (!paymentsEnabled()) return failure(res, "QPay идэвхгүй байна.", 404);
   const event = wireApi.verifyEvent(req.body, req.get("WirePayment-Signature"));
   if (typeof event?.type !== "string") return failure(res, "Webhook баталгаажсангүй.", 400);
+  if (event.type === "endpoint.verification") return res.sendStatus(200);
+  if (!paymentsEnabled()) return failure(res, "QPay идэвхгүй байна.", 404);
   try {
     await wire.handleEvent(event);
     return res.sendStatus(204);

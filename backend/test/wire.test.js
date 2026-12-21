@@ -106,14 +106,14 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
     return { status: response.status, body: await response.json() };
   }
 
-  async function deliver(event, { signed = true, age = 0 } = {}) {
+  async function deliver(event, { signed = true, age = 0, tampered = false } = {}) {
     const raw = JSON.stringify(event, null, 2);
     const time = Math.floor(Date.now() / 1000) - age;
     const signature = createHmac("sha256", secret).update(`${time}.${raw}`).digest("hex");
     const response = await fetch(base + "/api/webhooks/wire", {
       method: "POST",
       headers: { "Content-Type": "application/json", "WirePayment-Signature": `t=${time},v1=${signed ? signature : "0".repeat(64)}` },
-      body: raw
+      body: tampered ? raw + "\n" : raw
     });
     return response.status;
   }
@@ -163,7 +163,8 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   assert.equal((await check(auth)).body.paymentStatus, "pending");
   assert.equal((await call("/api/orders/cancel", auth)).status, 409);
   assert.equal((await call("/api/orders/payment/invoice", auth)).status, 503);
-  assert.equal(await deliver({ type: "endpoint.verification" }), 204);
+  const verification = { id: "evt_verify", object: "event", type: "endpoint.verification", data: {} };
+  assert.equal(await deliver(verification), 200);
 
   const firstIntent = intents.get("pi_1");
   const failed = wireEvent("payment_failed", firstIntent);
@@ -293,7 +294,16 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   process.env.PAYMENTS_ENABLED = "0";
   assert.equal((await call("/api/payment-options")).body.wireQpay, false);
   assert.equal((await start(auth)).status, 503);
-  assert.equal(await deliver({ type: "endpoint.verification" }), 404);
+  delete process.env.WIRE_API_KEY;
+  assert.equal(await deliver(verification), 200);
+  assert.equal(await deliver(verification, { signed: false }), 400);
+  assert.equal(await deliver(verification, { age: 301 }), 400);
+  assert.equal(await deliver(verification, { tampered: true }), 400);
+  assert.equal(await deliver(event), 404);
+  process.env.WIRE_WEBHOOK_SECRET = "";
+  assert.equal(await deliver(verification), 400);
+  process.env.WIRE_WEBHOOK_SECRET = secret;
   delete process.env.PAYMENTS_ENABLED;
   assert.equal((await call("/api/payment-options")).body.wireQpay, false);
+  assert.equal(await deliver(verification), 200);
 });
