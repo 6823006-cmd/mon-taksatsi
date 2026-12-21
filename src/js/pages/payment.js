@@ -8,6 +8,7 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 });
 const states = {
   loading: ["fa-spinner fa-spin", "Төлбөрийн мэдээлэл шалгаж байна", "Серверээс захиалгын төлөвийг авч байна."],
+  received: ["fa-check", "Захиалга бүртгэгдлээ", "Захиалгын дугаар болон утсаар төлөвөө шалгаж болно."],
   unpaid: ["fa-clipboard", "Төлбөр төлөхөд бэлэн", "QPay нэхэмжлэлээ нээгээд төлнө үү."],
   pending: ["fa-clock-rotate-left", "Төлбөр хүлээгдэж байна", "QR кодыг уншуулах эсвэл банкны апп-аар төлөөд төлөвөө шалгана уу."],
   failed: ["fa-circle-exclamation", "Төлбөр амжилтгүй", "QPay хуудсаар төлбөрөө дахин оролдоно уу."],
@@ -19,11 +20,13 @@ const states = {
   error: ["fa-triangle-exclamation", "Төлбөрийн мэдээлэл авахад алдаа гарлаа", "Холболтоо шалгаад дахин оролдоно уу."]
 };
 
-export function paymentStepper(current) {
-  return `<ol class="mt-payment-steps" aria-label="Захиалгын үе шат">${[
+export function paymentStepper(current, { offline = false } = {}) {
+  const steps = [
     ["Сагс", "fa-cart-shopping"], ["Захиалгын мэдээлэл", "fa-clipboard"],
-    ["QPay төлбөр", "fa-circle-info"], ["Баталгаажуулалт", current === 3 ? "fa-check" : "fa-clipboard"]
-  ].map(([label, icon], index) => `<li${index === current ? ' aria-current="step"' : ""}${index < current ? ' class="is-complete"' : ""}>
+    ...(offline ? [] : [["QPay төлбөр", "fa-circle-info"]]), ["Баталгаажуулалт", "fa-check"]
+  ];
+  return `<ol class="mt-payment-steps${offline ? " mt-payment-steps--offline" : ""}" aria-label="Захиалгын үе шат">${steps
+    .map(([label, icon], index) => `<li${index === current ? ' aria-current="step"' : ""}${index < current ? ' class="is-complete"' : ""}>
     <span><i class="fa-solid ${index < current ? "fa-check" : icon}" aria-hidden="true"></i></span>${label}
   </li>`).join("")}</ol>`;
 }
@@ -110,6 +113,19 @@ function downloadReceipt(order) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function receivedOrder(order) {
+  return `${paymentStepper(2, { offline: true })}
+    <section class="mt-payment-panel">
+      ${statusCard("received")}
+      <p>Захиалгын дугаар <strong id="mt-created-order-number">${escapeHTML(order.orderNumber)}</strong></p>
+      <div class="mt-payment-total"><span>Захиалгын дүн</span><strong>${paymentMoney(order.total)}</strong></div>
+      <div class="mt-payment-actions">
+        <a class="mt-orders-action mt-payment-primary" href="#/orders?order=${encodeURIComponent(order.orderNumber)}">Захиалгын дэлгэрэнгүй харах</a>
+        <a class="mt-orders-action" href="#/products">Үргэлжлүүлэн худалдаа хийх</a>
+      </div>
+    </section>`;
+}
+
 function waitingPage(order, details, state, message) {
   const canResume = details?.checkoutUrl;
   return `${paymentStepper(2)}
@@ -151,8 +167,9 @@ export function initPaymentPage(params) {
     clearInterval(timer);
     if (!root.isConnected) return;
     root.setAttribute("aria-busy", "false");
-    root.innerHTML = order?.paymentStatus === "paid" && order.receipt
-      ? paidReceipt(order) : waitingPage(order, details, state, message);
+    if (order?.paymentStatus === "paid" && order.receipt) root.innerHTML = paidReceipt(order);
+    else if (state === "received") root.innerHTML = receivedOrder(order);
+    else root.innerHTML = waitingPage(order, details, state, message);
     const deadline = root.querySelector("[data-payment-deadline]");
     if (!deadline) return;
     function tick() {
@@ -182,6 +199,7 @@ export function initPaymentPage(params) {
       details = null;
       if (order.status === "Цуцлагдсан" && !order.receipt) return render("orderCanceled");
       if (order.receipt) return render("paid");
+      if (order.paymentMethod !== "wire") return render("received");
       if (action === "checkout" && order.canPay) {
         details = await orderRequest("payment/checkout", credentials);
       } else if (order.canCheckPayment) {

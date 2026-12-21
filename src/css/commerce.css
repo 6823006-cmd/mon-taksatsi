@@ -19,6 +19,7 @@
   font-weight: 650;
   text-align: center;
 }
+.mt-payment-steps--offline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .mt-payment-steps li + li::before {
   content: "";

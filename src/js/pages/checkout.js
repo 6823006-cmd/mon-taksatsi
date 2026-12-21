@@ -16,45 +16,20 @@ import {
 
 const API_URL = API_BASE + "/api/orders";
 
-const SUCCESS_KEY =
-  "mon_taksatsi_pending_success";
+const LEGACY_SUCCESS_KEY = "mon_taksatsi_pending_success";
 
 // ==========================================
 // ТУСЛАХ ФУНКЦҮҮД
 // ==========================================
 
-function getPendingSuccess() {
+// Өмнөх хувилбарт хадгалсан захиалгыг шинэ дэлгэцэд нэг удаа сэргээнэ.
+function takeLegacySuccess() {
   try {
-    const value = JSON.parse(
-      sessionStorage.getItem(SUCCESS_KEY) || "null"
-    );
-
-    return value?.orderNumber ? value : null;
+    const stored = sessionStorage.getItem(LEGACY_SUCCESS_KEY);
+    sessionStorage.removeItem(LEGACY_SUCCESS_KEY);
+    return JSON.parse(stored)?.orderNumber;
   } catch {
     return null;
-  }
-}
-
-function savePendingSuccess(order) {
-  try {
-    sessionStorage.setItem(
-      SUCCESS_KEY,
-      JSON.stringify({
-        orderNumber: order.orderNumber,
-        total: order.total,
-        paymentMethod: order.paymentMethod
-      })
-    );
-  } catch (error) {
-    console.warn("Амжилтын мэдээлэл хадгалагдсангүй:", error);
-  }
-}
-
-function clearPendingSuccess() {
-  try {
-    sessionStorage.removeItem(SUCCESS_KEY);
-  } catch (error) {
-    console.warn(error);
   }
 }
 
@@ -152,9 +127,8 @@ function summaryHTML(cart, fulfillment = "delivery") {
 
 export function CheckoutPage() {
   const cart = getCart();
-  const pendingSuccess = getPendingSuccess();
 
-  if (cart.length === 0 && !pendingSuccess) {
+  if (cart.length === 0) {
     return emptyCheckoutHTML();
   }
 
@@ -407,18 +381,11 @@ export function initCheckoutPage() {
     "mt-checkout-form"
   );
 
-  const pendingSuccess = getPendingSuccess();
-
-  if (pendingSuccess && getCart().length === 0) {
-    if (pendingSuccess.paymentMethod === "wire") {
-      clearPendingSuccess();
-      location.replace(paymentLink(pendingSuccess.orderNumber));
-    } else showOrderSuccess(pendingSuccess);
+  const legacyOrder = takeLegacySuccess();
+  if (!form) {
+    if (legacyOrder) location.replace(paymentLink(legacyOrder));
     return;
   }
-  if (pendingSuccess) clearPendingSuccess();
-
-  if (!form) return;
 
   if (form.dataset.initialized === "true") {
     return;
@@ -616,24 +583,9 @@ export function initCheckoutPage() {
       rememberOrder(order.orderNumber, order.accessToken);
       completeCheckout();
       removePurchasedItems(items);
-      if (order.paymentMethod !== "wire") savePendingSuccess(order);
       if (!form.isConnected) return;
-      if (order.paymentMethod === "wire") {
-        location.hash = paymentLink(order.orderNumber) + "&start=1";
-        return;
-      }
-
-      button.disabled = true;
-      button.innerHTML = `
-        <i class="fa-solid fa-check"></i>
-        Захиалга бүртгэгдсэн
-      `;
-
-      // ====================================
-      // 4. АМЖИЛТЫН ЦОНХ
-      // ====================================
-
-      showOrderSuccess(order);
+      const startPayment = order.paymentMethod === "wire" ? "&start=1" : "";
+      location.hash = paymentLink(order.orderNumber) + startPayment;
 
     } catch (error) {
       console.error(
@@ -648,60 +600,4 @@ export function initCheckoutPage() {
       updatePaymentLabel();
     }
   });
-}
-
-// ==========================================
-// АМЖИЛТТАЙ ЗАХИАЛГЫН ЦОНХ
-// ==========================================
-
-function showOrderSuccess(order) {
-  if (!order?.orderNumber) return;
-
-  document.querySelector(".mt-order-dialog[open]")?.remove();
-  const dialog = document.createElement("dialog");
-  dialog.className = "mt-order-dialog";
-  dialog.setAttribute("aria-labelledby", "mt-order-success-title");
-  dialog.setAttribute("aria-describedby", "mt-order-success-note");
-
-  dialog.innerHTML = `
-    <header class="mt-order-dialog-heading">
-      <div class="mt-order-success-icon" aria-hidden="true">
-        <i class="fa-solid fa-check"></i>
-      </div>
-      <h2 id="mt-order-success-title">Захиалга амжилттай бүртгэгдлээ</h2>
-    </header>
-
-    <div class="mt-order-number">
-      <span>Захиалгын дугаар</span>
-      <strong id="mt-created-order-number"></strong>
-    </div>
-
-    <p class="mt-order-warning" id="mt-order-success-note">
-      Захиалгын дугаар болон утсаар төлөвөө шалгаж болно.
-    </p>
-
-    <button type="button" id="mt-order-done" autofocus>
-      Миний захиалгуудыг харах
-      <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-    </button>
-  `;
-
-  document.body.appendChild(dialog);
-
-  dialog.querySelector(
-    "#mt-created-order-number"
-  ).textContent = order.orderNumber;
-
-  function finish() {
-    clearPendingSuccess();
-    dialog.close();
-    dialog.remove();
-    window.location.hash = "#/orders";
-  }
-  dialog.querySelector("#mt-order-done").addEventListener("click", finish);
-  dialog.addEventListener("cancel", event => {
-    event.preventDefault();
-    finish();
-  });
-  dialog.showModal();
 }

@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const { once } = require("node:events");
 const { createHmac, randomUUID } = require("node:crypto");
 const fs = require("node:fs");
@@ -19,6 +20,7 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   const password = randomUUID();
   Object.assign(process.env, {
     DB_PATH: path.join(dir, "store.db"), NODE_ENV: "test",
+    STORE_DATA_ROOT: "", STORE_REQUIRE_EXISTING_DB: "0", RENDER: "", UPLOAD_DIR: path.join(dir, "uploads"),
     JWT_SECRET: randomUUID() + randomUUID(), ORDER_ACCESS_SECRET: randomUUID() + randomUUID(),
     ADMIN_USERNAME: "wire-fixture", ADMIN_PASSWORD_HASH: bcrypt.hashSync(password, 4),
     PUBLIC_BASE_URL: "https://shop.example.invalid", PAYMENTS_ENABLED: "1", WIRE_API_KEY: "mock-key", WIRE_WEBHOOK_SECRET: secret,
@@ -258,6 +260,14 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
     const browser = await chromium.launch({ channel: "chrome" });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+      await page.addInitScript(() => {
+        const showModal = HTMLDialogElement.prototype.showModal;
+        window.legacyCheckoutModalCount = 0;
+        HTMLDialogElement.prototype.showModal = function () {
+          if (this.querySelector("#mt-order-success-title")) window.legacyCheckoutModalCount++;
+          return showModal.call(this);
+        };
+      });
       await page.route("https://pay.wire.mn/**", route => {
         const session = sessions.get(new URL(route.request().url()).pathname.split("/").at(-1));
         const intent = intents.get(session.payment_intent);
@@ -299,8 +309,18 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
         }
         const submitted = page.waitForResponse(response => response.url().endsWith("/api/orders") && response.request().method() === "POST");
         await page.getByRole("button", { name: "QPay-ээр төлөх" }).click();
-        const { order } = await (await submitted).json();
+        const orderResponse = await submitted;
+        assert.equal(orderResponse.status(), 201);
+        const { order } = await orderResponse.json();
+        assert.equal(order.paymentMethod, "wire");
         numbers.push(order.orderNumber);
+        await page.waitForURL(base + "/#/payment?order=" + order.orderNumber + "&start=1");
+        await page.getByRole("button", { name: "Wire дээр QPay-ээр төлөх" }).waitFor();
+        assert.equal(await page.evaluate(() => window.legacyCheckoutModalCount), 0);
+        assert.equal(await page.locator(".mt-order-dialog[open]").count(), 0);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("mon_taksatsi_pending_success")), null);
+        assert.equal(await page.locator("[data-payment-state=paid]").count(), 0);
+        if (!index) await screenshot("checkout-direct-payment-mobile.png");
         await page.getByRole("button", { name: "Wire дээр QPay-ээр төлөх" }).click();
         await page.waitForURL(`https://pay.wire.mn/c/cs_${sessions.size}`);
         await page.getByRole("heading", { name: "Mock Wire checkout" }).waitFor();
@@ -390,6 +410,31 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
     }
   }
 
+  await t.test("SQLite snapshot keeps orders, payment attempts and paid ledger entries", () => {
+    const maintenance = path.join(__dirname, "..", "maintenance.js");
+    const run = (...args) => execFileSync(process.execPath, [maintenance, ...args], { encoding: "utf8" });
+    run("backup", process.env.DB_PATH);
+    const backups = path.join(dir, "backups");
+    const files = fs.readdirSync(backups).filter(name => /^snapshot-.*\.db$/.test(name));
+    assert.equal(files.length, 1);
+    const restoredPath = path.join(dir, "restored.db");
+    run("restore-copy", path.join(backups, files[0]), restoredPath);
+    run("verify", restoredPath);
+    const summary = JSON.parse(run("summary", restoredPath));
+    assert.deepEqual(summary, JSON.parse(run("summary", process.env.DB_PATH)));
+    assert.ok(summary.paidAmountMnt > 0);
+    const restored = new DatabaseSync(restoredPath, { readOnly: true });
+    try {
+      for (const table of ["orders", "order_items", "payments", "wire_payments", "wire_webhook_events", "products"]) {
+        assert.deepEqual(restored.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(),
+          db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(), table);
+      }
+      assert.ok(restored.prepare("SELECT COUNT(*) AS count FROM payments WHERE status = 'paid'").get().count > 0);
+    } finally {
+      restored.close();
+    }
+  });
+
   process.env.RENDER = "true";
   process.env.PAYMENTS_ENABLED = "0";
   assert.equal((await call("/api/payment-options")).body.wireQpay, false);
@@ -432,6 +477,8 @@ test("Persistent storage keeps a SQLite record and refuses an empty restore", ()
   const saved = new Map(variables.map(key => [key, process.env[key]]));
   try {
     Object.assign(process.env, { RENDER: "", STORE_DATA_ROOT: root, STORE_REQUIRE_EXISTING_DB: "1" });
+    assert.throws(storagePaths, /Restore the existing store database/);
+    fs.writeFileSync(path.join(root, "mon_taksatsi.db"), "");
     assert.throws(storagePaths, /Restore the existing store database/);
     process.env.STORE_REQUIRE_EXISTING_DB = "0";
     const first = new DatabaseSync(storagePaths().database);

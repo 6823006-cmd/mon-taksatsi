@@ -108,9 +108,13 @@ async function run() {
         await page.getByLabel("Утасны дугаар").fill("99112233");
         await page.getByLabel("Имэйл хаяг").fill("order@example.invalid");
         await page.getByRole("button", { name: "Захиалга илгээх" }).click();
+        await page.waitForURL("**/#/payment?order=*");
         await page.locator("#mt-created-order-number").waitFor();
         const number = await page.locator("#mt-created-order-number").textContent();
-        await page.locator("#mt-order-done").click();
+        assert.equal(await page.locator(".mt-order-dialog[open], [data-payment-state=paid]").count(), 0);
+        await page.reload();
+        await page.getByRole("heading", { name: "Захиалга бүртгэгдлээ" }).waitFor();
+        await page.getByRole("link", { name: "Захиалгын дэлгэрэнгүй харах" }).click();
         await page.getByRole("heading", { name: number }).waitFor();
         assert.equal(await page.locator("#mt-nav-cart-count").textContent(), "0");
         await page.reload();
