@@ -1,5 +1,6 @@
 import { escapeHTML } from "../utils/html.js";
 import { request } from "../services/admin-auth.js";
+import { PAYMENT_LABELS } from "../services/payments.js";
 
 const money = value => Number(value).toLocaleString("mn-MN") + " ₮";
 function csvDownload(name, rows) {
@@ -42,7 +43,7 @@ export function renderReports(root) {
     const selection = period.value;
     result.textContent = "Тайланг ачаалж байна…";
     try {
-      const { sales, topProducts, paidTotal } = await request("/api/admin/reports?period=" + selection);
+      const { sales, topProducts, paidTotal, transactions } = await request("/api/admin/reports?period=" + selection);
       if (!root.isConnected || selection !== period.value) return;
       const max = Math.max(1, ...sales.map(row => row.total));
       const breakdown = sales.length ? `
@@ -57,7 +58,16 @@ export function renderReports(root) {
         ${table(["Бүтээгдэхүүн", "Тоо", "Дүн"], topProducts.map(row => [row.name, row.quantity, money(row.total)]))}
         <button type="button" class="button is-success is-light" data-products-csv>Бүтээгдэхүүний CSV татах</button>
       ` : "<p>QPay-аар баталгаажсан борлуулалт бүртгэгдээгүй байна.</p>";
-      result.innerHTML = `<p class="admin-paid-total">Баталгаажсан нийт орлого <strong>${money(paidTotal)}</strong></p>${breakdown}`;
+      const transactionHeaders = ["Захиалга", "Төлбөр", "Хүргэлтийн төлөв", "Дүн", "Төлсөн цаг", "Гүйлгээ"];
+      const transactionRows = transactions.map(row => [row.orderNumber, PAYMENT_LABELS[row.paymentStatus],
+        row.deliveryStatus, money(row.amount), row.paidAt || "—", row.reference || "—"]);
+      result.innerHTML = `<p class="admin-paid-total">Баталгаажсан нийт орлого <strong>${money(paidTotal)}</strong></p>
+        ${breakdown}
+        ${transactionRows.length ? `<h2 class="mt-5">Сүүлийн төлбөрүүд</h2>
+          ${table(transactionHeaders, transactionRows)}
+          <button type="button" class="button is-success is-light" data-transactions-csv>Төлбөрийн дэлгэрэнгүй CSV</button>` : ""}`;
+      result.querySelector("[data-transactions-csv]")?.addEventListener("click", () =>
+        csvDownload("mon-taksatsi-payments.csv", [transactionHeaders, ...transactionRows]));
       result.querySelector("[data-sales-csv]")?.addEventListener("click", () =>
         csvDownload(`mon-taksatsi-sales-${selection}.csv`, [
           ["Хугацаа", "Захиалга", "Дүн (₮)"], ...sales.map(row => [row.period, row.orders, row.total])

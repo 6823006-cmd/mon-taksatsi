@@ -1,7 +1,8 @@
 import { escapeHTML } from "../utils/html.js";
 import { API_BASE } from "../services/api.js";
-import { checkoutKey, completeCheckout, rememberOrder, savedOrders } from "../services/order-history.js";
-import { openWireCheckout, orderRequest, PAYMENT_LABELS } from "../services/payments.js";
+import { checkoutKey, completeCheckout, rememberOrder } from "../services/order-history.js";
+import { paymentLink, paymentMoney as money } from "../services/payments.js";
+import { paymentStepper } from "./payment.js";
 import {
   getCart,
   removePurchasedItems,
@@ -21,10 +22,6 @@ const SUCCESS_KEY =
 // ==========================================
 // ТУСЛАХ ФУНКЦҮҮД
 // ==========================================
-
-function money(value) {
-  return Number(value || 0).toLocaleString("mn-MN") + " ₮";
-}
 
 function getPendingSuccess() {
   try {
@@ -137,7 +134,7 @@ function summaryHTML(cart, fulfillment = "delivery") {
 
       <div class="mt-checkout-total">
         <span>Бүтээгдэхүүний нийт дүн</span>
-        <strong>${money(total)}</strong>
+        <strong data-checkout-total="${total}">${money(total)}</strong>
       </div>
 
       <p class="mt-checkout-note">
@@ -173,6 +170,7 @@ export function CheckoutPage() {
         <div class="mt-checkout-heading">
           <h1>Захиалгын мэдээлэл</h1>
         </div>
+        ${paymentStepper(1)}
 
         <div class="mt-checkout-layout">
 
@@ -248,9 +246,13 @@ export function CheckoutPage() {
 
               <div class="mt-checkout-field" id="order-payment-field" hidden>
                 <label for="order-payment-method">Төлбөрийн хэлбэр</label>
+                <div class="mt-qpay-option">
+                  <img src="./images/qpay-logo.svg" alt="QPay" width="66" height="24">
+                  <span>QR код эсвэл банкны апп-аар төлнө.</span>
+                </div>
                 <select id="order-payment-method" name="paymentMethod" disabled>
-                  <option value="offline">Дэлгүүртэй тохирох</option>
                   <option value="wire">QPay · QR болон банкны апп</option>
+                  <option value="offline" selected>Дэлгүүртэй тохирох</option>
                 </select>
               </div>
 
@@ -378,7 +380,21 @@ function updateSummary() {
 
   if (container) {
     const fulfillment = document.getElementById("order-fulfillment")?.value;
+    const previous = Number(container.querySelector("[data-checkout-total]")?.dataset.checkoutTotal);
     container.innerHTML = summaryHTML(getCart(), fulfillment);
+    const total = container.querySelector("[data-checkout-total]");
+    const amount = Number(total?.dataset.checkoutTotal);
+    if (!total || !Number.isFinite(previous) || previous === amount ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    total.setAttribute("aria-label", money(amount));
+    const start = performance.now();
+    function draw(now) {
+      if (!total.isConnected) return;
+      const progress = Math.min(1, (now - start) / 320);
+      total.textContent = money(previous + (amount - previous) * (1 - (1 - progress) ** 3));
+      if (progress < 1) requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
   }
 }
 
@@ -393,10 +409,14 @@ export function initCheckoutPage() {
 
   const pendingSuccess = getPendingSuccess();
 
-  if (pendingSuccess) {
-    showOrderSuccess(pendingSuccess);
+  if (pendingSuccess && getCart().length === 0) {
+    if (pendingSuccess.paymentMethod === "wire") {
+      clearPendingSuccess();
+      location.replace(paymentLink(pendingSuccess.orderNumber));
+    } else showOrderSuccess(pendingSuccess);
     return;
   }
+  if (pendingSuccess) clearPendingSuccess();
 
   if (!form) return;
 
@@ -405,12 +425,22 @@ export function initCheckoutPage() {
   }
 
   form.dataset.initialized = "true";
+  const submit = form.querySelector("#mt-checkout-submit");
+  const method = form.elements.paymentMethod;
+  function updatePaymentLabel() {
+    if (submit.disabled) return;
+    submit.innerHTML = `${!method.disabled && method.value === "wire" ? "QPay-ээр төлөх" : "Захиалга илгээх"}
+      <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>`;
+  }
+  method.addEventListener("change", updatePaymentLabel);
   void fetch(API_BASE + "/api/payment-options")
     .then(response => response.ok ? response.json() : null)
     .then(options => {
       if (!form.isConnected || !options?.wireQpay) return;
       form.querySelector("#order-payment-field").hidden = false;
-      form.elements.paymentMethod.disabled = false;
+      method.disabled = false;
+      method.value = "wire";
+      updatePaymentLabel();
     })
     .catch(() => {});
   const fulfillmentSelect = form.elements.fulfillment;
@@ -543,7 +573,7 @@ export function initCheckoutPage() {
       let response;
       const expectedTotal = updatedCart.reduce((sum, item) => sum + item.price * item.quantity, 0);
       const payload = { customer, items, fulfillment, expectedTotal };
-      if (form.elements.paymentMethod.value === "wire") payload.paymentMethod = "wire";
+      if (formData.get("paymentMethod") === "wire") payload.paymentMethod = "wire";
       const key = await checkoutKey(payload);
 
       try {
@@ -583,11 +613,15 @@ export function initCheckoutPage() {
 
       const order = result.order;
 
-      savePendingSuccess(order);
       rememberOrder(order.orderNumber, order.accessToken);
       completeCheckout();
       removePurchasedItems(items);
+      if (order.paymentMethod !== "wire") savePendingSuccess(order);
       if (!form.isConnected) return;
+      if (order.paymentMethod === "wire") {
+        location.hash = paymentLink(order.orderNumber) + "&start=1";
+        return;
+      }
 
       button.disabled = true;
       button.innerHTML = `
@@ -611,6 +645,7 @@ export function initCheckoutPage() {
 
       button.disabled = false;
       button.innerHTML = originalButtonHTML;
+      updatePaymentLabel();
     }
   });
 }
@@ -645,16 +680,6 @@ function showOrderSuccess(order) {
       Захиалгын дугаар болон утсаар төлөвөө шалгаж болно.
     </p>
 
-    ${order.paymentMethod === "wire" ? `
-      <section class="mt-wire-payment" aria-label="QPay төлбөр">
-        <p>Төлөх дүн <strong>${money(order.total)}</strong></p>
-        <div class="mt-wire-actions">
-          <button type="button" class="mt-orders-action" data-wire-action="checkout">QPay төлөх</button>
-          <button type="button" class="mt-orders-action" data-wire-action="check">Төлбөр шалгах</button>
-        </div>
-        <p class="mt-wire-feedback" role="status">QR код уншуулах эсвэл банкны апп-аар төлнө.</p>
-      </section>` : ""}
-
     <button type="button" id="mt-order-done" autofocus>
       Миний захиалгуудыг харах
       <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
@@ -674,36 +699,6 @@ function showOrderSuccess(order) {
     window.location.hash = "#/orders";
   }
   dialog.querySelector("#mt-order-done").addEventListener("click", finish);
-  const paymentButtons = [...dialog.querySelectorAll("[data-wire-action]")];
-  for (const button of paymentButtons) {
-    button.addEventListener("click", async () => {
-      const feedback = dialog.querySelector(".mt-wire-feedback");
-      const action = button.dataset.wireAction;
-      const accessToken = order.accessToken || savedOrders().find(entry => entry.number === order.orderNumber)?.token;
-      if (!accessToken) {
-        feedback.textContent = "Захиалгын дугаар, утсаараа захиалгаа нээгээд төлбөрөө шалгана уу.";
-        return;
-      }
-      paymentButtons.forEach(control => { control.disabled = true; });
-      feedback.textContent = "Төлбөрийн мэдээлэл авч байна…";
-      let paid = false;
-      try {
-        const data = await orderRequest(`payment/${action}`, { orderNumber: order.orderNumber, accessToken });
-        if (!dialog.isConnected) return;
-        if (action === "checkout" && data.checkoutUrl) {
-          openWireCheckout(data.checkoutUrl);
-          clearPendingSuccess();
-        } else {
-          paid = data.paymentStatus === "paid";
-          feedback.textContent = PAYMENT_LABELS[data.paymentStatus] || PAYMENT_LABELS.unpaid;
-        }
-      } catch (error) {
-        feedback.textContent = error.message;
-      } finally {
-        if (!paid) paymentButtons.forEach(control => { control.disabled = false; });
-      }
-    });
-  }
   dialog.addEventListener("cancel", event => {
     event.preventDefault();
     finish();

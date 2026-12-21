@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
+const { storagePaths } = require("./lib/storage");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 function verify(file) {
@@ -18,8 +19,7 @@ function verify(file) {
 
 const [command, sourceArgument, destinationArgument] = process.argv.slice(2);
 try {
-  const active = path.resolve(process.env.DB_PATH || path.join(__dirname, "mon_taksatsi.db"));
-  const source = sourceArgument ? path.resolve(sourceArgument) : active;
+  const source = sourceArgument ? path.resolve(sourceArgument) : storagePaths().database;
   if (!fs.existsSync(source)) throw new Error("SQLite source does not exist");
   if (command === "backup") {
     const directory = path.join(path.dirname(source), "backups");

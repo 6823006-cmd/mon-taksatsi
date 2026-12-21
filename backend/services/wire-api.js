@@ -38,16 +38,21 @@ async function request(path, body, key) {
 
 function verifyEvent(raw, signature, now = Math.floor(Date.now() / 1000)) {
   const secret = process.env.WIRE_WEBHOOK_SECRET;
-  if (!secret || !Buffer.isBuffer(raw) || typeof signature !== "string") return null;
+  if (!secret?.trim()) return { reason: "secret_missing" };
+  if (secret !== secret.trim()) return { reason: "secret_whitespace" };
+  if (!Buffer.isBuffer(raw) || raw.length === 0) return { reason: "invalid_body" };
+  if (typeof signature !== "string" || !signature.trim()) return { reason: "signature_missing" };
   const parts = signature.split(",").map(part => part.trim());
   const timestamps = parts.filter(part => /^t=\d{1,12}$/.test(part));
-  const timestamp = timestamps[0]?.slice(2);
-  if (timestamps.length !== 1 || Math.abs(now - Number(timestamp)) > SIGNATURE_WINDOW) return null;
+  const signatures = parts.filter(part => /^v1=[a-f\d]{64}$/i.test(part));
+  if (timestamps.length !== 1 || signatures.length === 0) return { reason: "signature_malformed" };
+  const timestamp = timestamps[0].slice(2);
+  if (Math.abs(now - Number(timestamp)) > SIGNATURE_WINDOW) return { reason: "timestamp_out_of_range" };
   const expected = createHmac("sha256", secret).update(timestamp + ".").update(raw).digest();
-  const valid = parts.some(part => /^v1=[a-f\d]{64}$/i.test(part) &&
-    timingSafeEqual(expected, Buffer.from(part.slice(3), "hex")));
-  if (!valid) return null;
-  try { return JSON.parse(raw.toString("utf8")); } catch { return null; }
+  if (!signatures.some(part => timingSafeEqual(expected, Buffer.from(part.slice(3), "hex")))) {
+    return { reason: "signature_mismatch" };
+  }
+  try { return { event: JSON.parse(raw.toString("utf8")) }; } catch { return { reason: "invalid_json" }; }
 }
 
 function hostedUrl(value, sessionId) {

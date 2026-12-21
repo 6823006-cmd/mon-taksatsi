@@ -5,9 +5,15 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
+const { DatabaseSync } = require("node:sqlite");
 const bcrypt = require("bcryptjs");
+const { storagePaths } = require("../lib/storage");
 
 test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", async t => {
+  const webhookLogs = [];
+  t.mock.method(console, "info", (label, fields) => {
+    if (label === "wire_webhook") webhookLogs.push(fields);
+  });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wire-store-test-"));
   const secret = "whsec_fixture_only";
   const password = randomUUID();
@@ -61,7 +67,7 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
       sessionPosts++;
       assert.match(key, /^checkout-/);
       assert.equal(body.success_url, body.cancel_url);
-      assert.equal(body.success_url, "https://shop.example.invalid/#/orders?wire=" + intents.get(body.payment_intent).metadata.order_number);
+      assert.equal(body.success_url, "https://shop.example.invalid/#/payment?order=" + intents.get(body.payment_intent).metadata.order_number);
       if (!byKey.has(key)) {
         const id = `cs_${sessions.size + 1}`;
         const session = { id, object: "checkout_session", payment_intent: body.payment_intent,
@@ -106,13 +112,16 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
     return { status: response.status, body: await response.json() };
   }
 
-  async function deliver(event, { signed = true, age = 0, tampered = false } = {}) {
+  async function deliver(event, { signed = true, age = 0, tampered = false, signatureMissing = false } = {}) {
     const raw = JSON.stringify(event, null, 2);
     const time = Math.floor(Date.now() / 1000) - age;
     const signature = createHmac("sha256", secret).update(`${time}.${raw}`).digest("hex");
     const response = await fetch(base + "/api/webhooks/wire", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "WirePayment-Signature": `t=${time},v1=${signed ? signature : "0".repeat(64)}` },
+      headers: {
+        "Content-Type": "application/json",
+        ...(!signatureMissing && { "WirePayment-Signature": `t=${time},v1=${signed ? signature : "0".repeat(64)}` })
+      },
       body: tampered ? raw + "\n" : raw
     });
     return response.status;
@@ -190,6 +199,7 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   assert.deepEqual(await Promise.all([deliver(event), deliver(event)]), [204, 204]);
   assert.equal(await deliver({ ...event, id: "evt_distinct" }), 204);
   assert.equal((await check(auth)).body.paymentStatus, "paid");
+  assert.equal((await call("/api/orders/lookup", auth)).body.order.receipt.transactionId, charge.operator_charge_id);
   assert.equal((await start(auth)).body.checkoutUrl, undefined);
   assert.equal(stock(), 2);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM stock_movements WHERE order_id = ?").get(auth.id).count, 1);
@@ -243,48 +253,138 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   assert.equal((await call("/api/admin/reports?period=day", null, { token })).body.paidTotal, 9000);
 
   if (process.env.PLAYWRIGHT_MODULE) {
-    db.prepare("UPDATE products SET stock = 1 WHERE id = ?").run(productId);
+    db.prepare("UPDATE products SET stock = 3 WHERE id = ?").run(productId);
     const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
     const browser = await chromium.launch({ channel: "chrome" });
     try {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-      await page.route("https://pay.wire.mn/**", route => route.fulfill({ contentType: "text/html", body: "<h1>Mock Wire checkout</h1>" }));
-      await page.addInitScript(product => {
-        if (location.hostname === "127.0.0.1" && !localStorage.getItem("wire-fixture-started")) {
-          localStorage.setItem("wire-fixture-started", "1");
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+      await page.route("https://pay.wire.mn/**", route => {
+        const session = sessions.get(new URL(route.request().url()).pathname.split("/").at(-1));
+        const intent = intents.get(session.payment_intent);
+        intent.status = "requires_action";
+        intent.selected_operator = "qpay";
+        intent.next_action = { type: "qr", qr: { text: "TEST ONLY - " + intent.id } };
+        return route.fulfill({ contentType: "text/html", body: "<h1>Mock Wire checkout</h1>" });
+      });
+      const screenshotDir = process.env.PAYMENT_SCREENSHOTS_DIR;
+      async function screenshot(file) {
+        if (!screenshotDir) return;
+        fs.mkdirSync(screenshotDir, { recursive: true });
+        await page.screenshot({ path: path.join(screenshotDir, file), fullPage: true, animations: "disabled" });
+      }
+      await page.goto(base + "/#/products");
+      const numbers = [];
+      for (let index = 0; index < 3; index++) {
+        await page.evaluate(({ product, inventory, stale }) => {
           localStorage.setItem("mon_taksatsi_cart", JSON.stringify([
-            { id: product, name: "Тест мод", price: 4500, quantity: 1, stock: 1 }
+            { id: product, name: "Тест мод", price: 4500, quantity: 1, stock: inventory }
           ]));
+          if (stale) sessionStorage.setItem("mon_taksatsi_pending_success",
+            JSON.stringify({ orderNumber: stale, paymentMethod: "wire", total: 4500 }));
+        }, { product: productId, inventory: 3 - index, stale: numbers.at(-1) });
+        await page.goto(base + "/#/checkout");
+        const method = page.getByLabel("Төлбөрийн хэлбэр");
+        await method.waitFor();
+        assert.equal(await method.inputValue(), "wire");
+        await page.getByLabel("Захиалгаа авах хэлбэр").selectOption("pickup");
+        await page.getByLabel("Овог, нэр").fill(customer.name);
+        await page.getByLabel("Утасны дугаар").fill(customer.phone);
+        await page.getByLabel("Имэйл хаяг").fill(customer.email);
+        if (!index) {
+          await screenshot("checkout-desktop.png");
+          await page.setViewportSize({ width: 768, height: 1024 });
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+          await screenshot("checkout-tablet.png");
+          await page.setViewportSize({ width: 390, height: 844 });
         }
-      }, productId);
-      await page.goto(base + "/#/checkout");
-      await page.getByLabel("Захиалгаа авах хэлбэр").selectOption("pickup");
-      await page.getByLabel("Төлбөрийн хэлбэр").selectOption("wire");
-      await page.getByLabel("Овог, нэр").fill(customer.name);
-      await page.getByLabel("Утасны дугаар").fill(customer.phone);
-      await page.getByLabel("Имэйл хаяг").fill(customer.email);
-      await page.getByRole("button", { name: "Захиалга илгээх" }).click();
-      const dialog = page.getByRole("dialog");
-      await dialog.waitFor();
-      assert.match(await dialog.locator(".mt-wire-payment").textContent(), /4[,.\s]500/);
-      await page.setViewportSize({ width: 1280, height: 900 });
-      assert.equal(await dialog.getByRole("button", { name: "Төлбөр шалгах" }).isVisible(), true);
-      await page.setViewportSize({ width: 390, height: 844 });
-      const number = await dialog.locator("#mt-created-order-number").textContent();
-      const opening = page.waitForResponse(response => response.url().endsWith("/api/orders/payment/checkout"));
-      await dialog.getByRole("button", { name: "QPay төлөх" }).click();
-      const opened = await opening;
-      assert.equal(opened.status(), 200);
-      await page.waitForURL("https://pay.wire.mn/c/cs_5");
-      await page.getByRole("heading", { name: "Mock Wire checkout" }).waitFor();
-      await page.goto(base + "/#/orders?wire=" + number);
-      const card = page.locator("[data-order]").filter({ has: page.getByRole("heading", { name: number }) });
-      await card.getByText(/Төлбөр хүлээгдэж байна/).waitFor();
-      settle(intents.get("pi_5"));
-      await card.getByRole("button", { name: "Төлбөр шалгах" }).click();
-      await card.getByText(/Төлөгдсөн/).waitFor();
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        const submitted = page.waitForResponse(response => response.url().endsWith("/api/orders") && response.request().method() === "POST");
+        await page.getByRole("button", { name: "QPay-ээр төлөх" }).click();
+        const { order } = await (await submitted).json();
+        numbers.push(order.orderNumber);
+        await page.getByRole("button", { name: "Wire дээр QPay-ээр төлөх" }).click();
+        await page.waitForURL(`https://pay.wire.mn/c/cs_${sessions.size}`);
+        await page.getByRole("heading", { name: "Mock Wire checkout" }).waitFor();
+        await page.goto(base + "/#/payment?order=" + order.orderNumber);
+        await page.getByRole("img", { name: "QPay төлбөрийн QR код" }).waitFor();
+        assert.equal(await page.locator("[data-payment-state=paid]").count(), 0);
+        if (!index) await screenshot("payment-pending-mobile.png");
+        let intent = [...intents.values()].findLast(entry => entry.metadata.order_number === order.orderNumber);
+        if (!index) {
+          intent.status = "requires_payment_method";
+          assert.equal(await deliver(wireEvent("payment_failed", intent)), 204);
+          await page.getByRole("button", { name: "Төлбөр шалгах" }).click();
+          await page.getByRole("heading", { name: "Төлбөр амжилтгүй" }).waitFor();
+        } else {
+          const expired = index === 2;
+          intent.status = "canceled";
+          if (expired) intent.expires_at = Math.floor(Date.now() / 1000) - 1;
+          assert.equal(await deliver(wireEvent("canceled", intent)), 204);
+          await page.getByRole("button", { name: "Төлбөр шалгах" }).click();
+          await page.getByRole("heading", { name: expired ? "Төлбөрийн хугацаа дууссан" : "Төлбөр цуцлагдсан" }).waitFor();
+          const previous = intent.id;
+          await page.getByRole("button", { name: "Дахин төлөх" }).click();
+          await page.getByRole("button", { name: "Wire дээр QPay-ээр төлөх" }).waitFor();
+          intent = [...intents.values()].findLast(entry => entry.metadata.order_number === order.orderNumber);
+          assert.notEqual(intent.id, previous);
+        }
+        settle(intent);
+        await page.getByRole("button", { name: "Төлбөр шалгах" }).click();
+        await page.getByRole("heading", { name: "Төлбөр амжилттай төлөгдлөө!" }).waitFor();
+        await page.reload();
+        await page.getByRole("heading", { name: "Төлбөр амжилттай төлөгдлөө!" }).waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        if (!index) {
+          await screenshot("receipt-mobile.png");
+          await page.setViewportSize({ width: 1280, height: 900 });
+          await screenshot("receipt-desktop.png");
+          const downloading = page.waitForEvent("download");
+          await page.getByRole("button", { name: "Баримт татах" }).click();
+          assert.equal((await downloading).suggestedFilename(), `order-${order.orderNumber}.html`);
+          await page.setViewportSize({ width: 390, height: 844 });
+        }
+      }
+      assert.equal(new Set(numbers).size, 3);
+      assert.equal(intents.size, 9);
+      assert.equal(sessions.size, 9);
       assert.equal(stock(), 0);
+      await page.getByRole("link", { name: "Захиалгын дэлгэрэнгүй харах" }).click();
+      await page.locator(`[data-order="${numbers[2]}"]`).waitFor();
+      assert.equal(await page.locator("[data-order]").count(), 3);
+      if (screenshotDir) {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await screenshot("order-history.png");
+        await page.goto(base + "/#/login");
+        await page.locator("#admin-username").fill("wire-fixture");
+        await page.locator("#admin-password").fill(password);
+        await page.locator("#admin-login-form button[type=submit]").click();
+        await page.getByRole("heading", { name: "Төлбөрийн тойм" }).waitFor();
+        await screenshot("admin-payments.png");
+      }
+      await page.goto(base + "/#/payment?order=MT-UNKNOWN");
+      await page.getByRole("heading", { name: "Захиалга олдсонгүй" }).waitFor();
+      await page.evaluate(({ orderNumber, accessToken }) => {
+        const key = "mon_taksatsi_order_access";
+        const history = JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(key, JSON.stringify([{ number: orderNumber, token: accessToken }, ...history]));
+      }, outOfStock);
+      await page.goto(base + "/#/payment?order=" + outOfStock.orderNumber + "&start=1");
+      await page.getByRole("heading", { name: "Барааны үлдэгдэл хүрэлцэхгүй" }).waitFor();
+      assert.equal((await call("/api/orders/cancel", outOfStock)).status, 200);
+      await page.reload();
+      await page.getByRole("heading", { name: "Захиалга цуцлагдсан" }).waitFor();
+      const lookupMatcher = "**/api/orders/lookup";
+      const lookup = Promise.withResolvers();
+      await page.route(lookupMatcher, async route => { await lookup.promise; await route.abort(); });
+      await page.goto(base + "/#/payment?order=" + numbers[0]);
+      try {
+        await page.getByRole("heading", { name: "Төлбөрийн мэдээлэл шалгаж байна" }).waitFor();
+      } finally {
+        lookup.resolve();
+      }
+      await page.getByRole("heading", { name: "Төлбөрийн мэдээлэл авахад алдаа гарлаа" }).waitFor();
+      await page.unroute(lookupMatcher);
+      await page.getByRole("button", { name: "Дахин шалгах" }).click();
+      await page.getByRole("heading", { name: "Төлбөр амжилттай төлөгдлөө!" }).waitFor();
     } finally {
       await browser.close();
     }
@@ -296,14 +396,56 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   assert.equal((await start(auth)).status, 503);
   delete process.env.WIRE_API_KEY;
   assert.equal(await deliver(verification), 200);
+  assert.equal(await deliver(verification, { signatureMissing: true }), 400);
   assert.equal(await deliver(verification, { signed: false }), 400);
   assert.equal(await deliver(verification, { age: 301 }), 400);
   assert.equal(await deliver(verification, { tampered: true }), 400);
   assert.equal(await deliver(event), 404);
   process.env.WIRE_WEBHOOK_SECRET = "";
-  assert.equal(await deliver(verification), 400);
+  assert.equal(await deliver(verification), 503);
+  process.env.WIRE_WEBHOOK_SECRET = secret + "\n";
+  assert.equal(await deliver(verification), 503);
   process.env.WIRE_WEBHOOK_SECRET = secret;
   delete process.env.PAYMENTS_ENABLED;
   assert.equal((await call("/api/payment-options")).body.wireQpay, false);
   assert.equal(await deliver(verification), 200);
+  assert.deepEqual(webhookLogs.slice(-9).map(({ status, outcome }) => [status, outcome]), [
+    [200, "verification_accepted"],
+    [400, "signature_missing"],
+    [400, "signature_mismatch"],
+    [400, "timestamp_out_of_range"],
+    [400, "signature_mismatch"],
+    [404, "payments_disabled"],
+    [503, "secret_missing"],
+    [503, "secret_whitespace"],
+    [200, "verification_accepted"]
+  ]);
+  for (const fields of webhookLogs) {
+    assert.deepEqual(Object.keys(fields).sort(), ["outcome", "requestId", "status"]);
+    assert.match(fields.requestId, /^[a-f0-9-]{36}$/);
+  }
+});
+
+test("Persistent storage keeps a SQLite record and refuses an empty restore", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "wire-persistent-test-"));
+  const variables = ["RENDER", "STORE_DATA_ROOT", "STORE_REQUIRE_EXISTING_DB"];
+  const saved = new Map(variables.map(key => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, { RENDER: "", STORE_DATA_ROOT: root, STORE_REQUIRE_EXISTING_DB: "1" });
+    assert.throws(storagePaths, /Restore the existing store database/);
+    process.env.STORE_REQUIRE_EXISTING_DB = "0";
+    const first = new DatabaseSync(storagePaths().database);
+    first.exec("CREATE TABLE fixture (status TEXT); INSERT INTO fixture VALUES ('paid')");
+    first.close();
+    process.env.STORE_REQUIRE_EXISTING_DB = "1";
+    const restarted = new DatabaseSync(storagePaths().database);
+    assert.equal(restarted.prepare("SELECT status FROM fixture").get().status, "paid");
+    restarted.close();
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    if (path.dirname(root) === path.resolve(os.tmpdir())) fs.rmSync(root, { recursive: true, force: true });
+  }
 });

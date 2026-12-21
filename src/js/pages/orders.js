@@ -1,5 +1,5 @@
 import { escapeHTML } from "../utils/html.js";
-import { openWireCheckout, orderRequest, PAYMENT_LABELS } from "../services/payments.js";
+import { openWireCheckout, orderRequest, PAYMENT_LABELS, paymentLink, paymentMoney } from "../services/payments.js";
 import { ORDER_NUMBER, rememberOrder, savedOrders } from "../services/order-history.js";
 import { revealOnScroll } from "../animations.js";
 import { productImageSource, productPhotos } from "../services/product-photos.js";
@@ -57,7 +57,7 @@ function renderOrder(order) {
   const progressMessage = pickup && tone === "complete" ? "Та захиалгаа хүлээн авсан байна." :
     pickup && tone === "shipping" ? "Таны захиалга очиж авахад бэлэн." : description;
   const date = orderDate(order.createdAt);
-  const money = `${Number(order.total || 0).toLocaleString("mn-MN")} ₮`;
+  const money = paymentMoney(order.total);
 
   return `
     <article class="mt-orders-card" data-order="${escapeHTML(order.orderNumber)}">
@@ -96,13 +96,14 @@ function renderOrder(order) {
       <p class="mt-order-meta">
         ${order.fulfillment === "pickup" ? "Очиж авах" : "Хүргэлт"} · ${PAYMENT_LABELS[order.paymentStatus] || PAYMENT_LABELS.unpaid}
       </p>
-      ${order.canCancel || order.canPay || order.canCheckPayment ? `
+      ${order.canCancel || order.canPay || order.canCheckPayment || order.receipt ? `
         <div class="mt-order-controls">
           ${order.canCancel ? '<button type="button" class="mt-orders-action" data-order-action="cancel">Захиалга цуцлах</button>' : ""}
-          ${order.canPay ? `
-            <button type="button" class="mt-orders-action" data-order-action="payment/${order.paymentMethod === "wire" ? "checkout" : "invoice"}">QPay төлөх</button>
-          ` : ""}
-          ${order.canCheckPayment || order.canPay ? '<button type="button" class="mt-orders-action" data-order-action="payment/check">Төлбөр шалгах</button>' : ""}
+          ${order.receipt ? `<a class="mt-orders-action" href="${paymentLink(order.orderNumber)}">Төлбөрийн баримт</a>` : ""}
+          ${!order.receipt && order.paymentMethod === "wire" && (order.canPay || order.canCheckPayment)
+            ? `<a class="mt-orders-action" href="${paymentLink(order.orderNumber)}">QPay төлбөр</a>` : ""}
+          ${order.paymentMethod !== "wire" && order.canPay ? '<button type="button" class="mt-orders-action" data-order-action="payment/invoice">QPay төлөх</button>' : ""}
+          ${order.paymentMethod !== "wire" && (order.canCheckPayment || order.canPay) ? '<button type="button" class="mt-orders-action" data-order-action="payment/check">Төлбөр шалгах</button>' : ""}
           <p role="status" class="mt-order-action-status"></p>
           <div class="mt-order-qr"></div>
         </div>
@@ -335,15 +336,19 @@ export async function initOrdersPage(params = new URLSearchParams()) {
     document.getElementById("mt-orders-number").value = orderNumber;
     const accessToken = savedOrders().find(entry => entry.number === orderNumber)?.token;
     if (accessToken) {
-      const container = document.getElementById("mt-orders-content");
-      try {
-        await orderRequest("payment/check", { orderNumber, accessToken });
-      } catch (error) {
-        if (container.isConnected) document.getElementById("mt-orders-lookup-message").textContent = error.message;
-      }
-      if (!container.isConnected) return;
+      location.replace(paymentLink(orderNumber));
+      return;
     }
   }
   await loadSavedOrders();
+  const selected = params.get("order");
+  if (ORDER_NUMBER.test(selected || "")) {
+    const card = document.querySelector(`[data-order="${selected}"]`);
+    card?.scrollIntoView({ block: "center" });
+    if (!card) {
+      const field = document.getElementById("mt-orders-number");
+      if (field) field.value = selected;
+    }
+  }
 }
 

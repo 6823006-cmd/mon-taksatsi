@@ -7,6 +7,7 @@ const jwt = require("jsonwebtoken");
 const { createHash, createHmac, timingSafeEqual, randomUUID } = require("node:crypto");
 const path = require("node:path");
 const { text, validInteger } = require("./lib/validation");
+const { storagePaths } = require("./lib/storage");
 const { registerCatalogRoutes } = require("./routes/catalog");
 
 require("dotenv").config({ path: path.join(__dirname, ".env") });
@@ -21,8 +22,7 @@ const { sendOrderEmail } = require("./services/order-email");
 const app = express();
 const wire = createWirePayments(db, transaction);
 const PORT = process.env.PORT || 3000;
-const uploadDirectory = path.resolve(process.env.UPLOAD_DIR ||
-  path.join(process.env.DB_PATH ? path.dirname(path.resolve(process.env.DB_PATH)) : __dirname, "product-images"));
+const uploadDirectory = storagePaths().uploads;
 
 const production = process.env.NODE_ENV === "production";
 const onRender = process.env.RENDER === "true";
@@ -48,17 +48,43 @@ app.use((req, res, next) => {
 app.use(cors({ origin: (origin, done) => done(null,
   !origin || allowedOrigins.has(origin) || (!production && localOrigin.test(origin))
 ) }));
-app.post("/api/webhooks/wire", express.raw({ type: "application/json", limit: "64kb", inflate: false }), async (req, res) => {
-  const event = wireApi.verifyEvent(req.body, req.get("WirePayment-Signature"));
-  if (typeof event?.type !== "string") return failure(res, "Webhook баталгаажсангүй.", 400);
-  if (event.type === "endpoint.verification") return res.sendStatus(200);
-  if (!paymentsEnabled()) return failure(res, "QPay идэвхгүй байна.", 404);
+app.post("/api/webhooks/wire", (req, res, next) => {
+  const requestId = randomUUID();
+  res.set("X-Request-Id", requestId);
+  res.locals.wireOutcome = "request_rejected";
+  res.once("finish", () => {
+    console.info("wire_webhook", { requestId, status: res.statusCode, outcome: res.locals.wireOutcome });
+  });
+  next();
+}, express.raw({ type: "application/json", limit: "64kb", inflate: false }), async (req, res) => {
+  const { event, reason } = wireApi.verifyEvent(req.body, req.get("WirePayment-Signature"));
+  if (reason) {
+    res.locals.wireOutcome = reason;
+    const status = ["secret_missing", "secret_whitespace"].includes(reason) ? 503 : 400;
+    return failure(res, "Webhook баталгаажсангүй.", status);
+  }
+  if (typeof event?.type !== "string") {
+    res.locals.wireOutcome = "invalid_event";
+    return failure(res, "Webhook баталгаажсангүй.", 400);
+  }
+  if (event.type === "endpoint.verification") {
+    res.locals.wireOutcome = "verification_accepted";
+    return res.sendStatus(200);
+  }
+  if (!paymentsEnabled()) {
+    res.locals.wireOutcome = "payments_disabled";
+    return failure(res, "QPay идэвхгүй байна.", 404);
+  }
   try {
     await wire.handleEvent(event);
+    res.locals.wireOutcome = "event_acknowledged";
     return res.sendStatus(204);
   } catch (error) {
-    if (error.message === "WIRE_EVENT_INVALID") return failure(res, "Webhook мэдээлэл зөрж байна.", 400);
-    console.error("Wire webhook reconciliation failed");
+    if (error.message === "WIRE_EVENT_INVALID") {
+      res.locals.wireOutcome = "invalid_event";
+      return failure(res, "Webhook мэдээлэл зөрж байна.", 400);
+    }
+    res.locals.wireOutcome = "reconciliation_failed";
     return failure(res, "Webhook мэдээллийг дахин шалгана.", 503);
   }
 });
@@ -485,6 +511,16 @@ function formatOrder(row, includeCustomer = false) {
     items: getOrderItems(row.id)
   };
 
+  if (payment?.status === "paid") {
+    order.receipt = {
+      amount: payment.amount,
+      paidAt: payment.paid_at,
+      provider: payment.provider,
+      transactionId: wirePayment?.operator_charge_id || wirePayment?.charge_id || payment.invoice_id || "",
+      wireChargeId: wirePayment?.charge_id || ""
+    };
+  }
+
   if (includeCustomer) {
     Object.assign(order, {
       customerName: row.customer_name,
@@ -496,6 +532,7 @@ function formatOrder(row, includeCustomer = false) {
     if (payment || wirePayment) order.payment = {
       amount: payment?.amount ?? wirePayment?.payment_amount,
       transactionId: wirePayment?.operator_charge_id || wirePayment?.charge_id || payment?.invoice_id || "",
+      wireChargeId: wirePayment?.charge_id || "",
       intentId: wirePayment?.payment_intent_id || "",
       paidAt: payment?.paid_at || wirePayment?.paid_at || ""
     };
@@ -816,7 +853,20 @@ app.get("/api/admin/reports", requireAdmin, (req, res) => {
     ORDER BY quantity DESC, total DESC LIMIT 10
   `).all();
   const { paidTotal } = db.prepare("SELECT COALESCE(SUM(amount), 0) AS paidTotal FROM payments WHERE status = 'paid'").get();
-  success(res, { sales, topProducts, paidTotal });
+  const transactions = db.prepare(`
+    SELECT o.order_number AS orderNumber, o.status AS deliveryStatus,
+      COALESCE(p.status, w.payment_status, 'unpaid') AS paymentStatus,
+      COALESCE(p.amount, w.payment_amount) AS amount, COALESCE(p.paid_at, w.paid_at) AS paidAt,
+      COALESCE(w.charge_id, p.invoice_id) AS reference
+    FROM orders o
+    LEFT JOIN payments p ON p.order_id = o.id
+    LEFT JOIN wire_payments w ON w.id = (
+      SELECT id FROM wire_payments WHERE order_id = o.id ORDER BY id DESC LIMIT 1
+    )
+    WHERE p.order_id IS NOT NULL OR w.id IS NOT NULL
+    ORDER BY o.id DESC LIMIT 200
+  `).all();
+  success(res, { sales, topProducts, paidTotal, transactions });
 });
 
 app.get("/api/admin/audit", requireAdmin, (req, res) => {

@@ -282,6 +282,9 @@ async function loadDashboard() {
     for (const { status } of orders) {
       statusCounts.set(status, (statusCounts.get(status) || 0) + 1);
     }
+    const paidOrders = orders.filter(order => order.paymentStatus === "paid" && order.payment);
+    const paidRevenue = paidOrders.reduce((total, order) => total + order.payment.amount, 0);
+    const pendingCount = orders.filter(order => order.paymentStatus === "pending").length;
 
     const lowStock = products.filter(product => !product.catalog_reference_only && Number(product.stock) <= 5)
       .sort((first, second) => Number(first.stock) - Number(second.stock))
@@ -303,6 +306,17 @@ async function loadDashboard() {
           </div>
         `).join("")}
       </div>
+
+      <section class="admin-panel mt-admin-payment-stats" aria-label="Төлбөрийн тойм">
+        <h2>Төлбөрийн тойм</h2>
+        <dl>
+          <div><dt>Баталгаажсан орлого</dt><dd>${money(paidRevenue)}</dd></div>
+          <div><dt>Амжилттай гүйлгээ</dt><dd>${paidOrders.length}</dd>
+            <meter aria-label="Төлөгдсөн захиалгын эзлэх хувь" max="${Math.max(1, orders.length)}" value="${paidOrders.length}"></meter></div>
+          <div><dt>Хүлээгдэж буй төлбөр</dt><dd>${pendingCount}</dd>
+            <meter aria-label="Хүлээгдэж буй төлбөрийн эзлэх хувь" max="${Math.max(1, orders.length)}" value="${pendingCount}"></meter></div>
+        </dl>
+      </section>
 
       <div class="admin-overview-grid">
         ${dashboardStatusChart(statusCounts, orders.length)}
@@ -598,6 +612,7 @@ function showOrder(order) {
       ${order.payment ? `
         <p><strong>Төлбөрийн дүн</strong> ${money(order.payment.amount)}</p>
         <p><strong>QPay гүйлгээний лавлагаа</strong> ${escapeHTML(order.payment.transactionId || "—")}</p>
+        ${order.payment.wireChargeId && order.payment.wireChargeId !== order.payment.transactionId ? `<p><strong>Wire гүйлгээний дугаар</strong> ${escapeHTML(order.payment.wireChargeId)}</p>` : ""}
         ${order.payment.intentId ? `<p><strong>Wire төлбөрийн ID</strong> ${escapeHTML(order.payment.intentId)}</p>` : ""}
         <p><strong>Төлсөн огноо</strong> ${formatPaymentDate(order.payment.paidAt)}</p>` : ""}
 

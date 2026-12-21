@@ -37,6 +37,16 @@ npm.cmd --prefix backend start
 4. `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` эвентүүдийг сонгоно. Wire-аас өгсөн нууцыг серверийн `WIRE_WEBHOOK_SECRET`-д хадгалаад `npm --prefix backend start` ажиллуулна. Сервер асаахад SQLite v11 шинэчлэл автоматаар хийгдэнэ.
 5. Dashboard дээр **Verify** дарна. Сервер зөв гарын үсэгтэй `endpoint.verification` хүсэлтэд `200` буцаана. Зөвхөн URL баталгаажуулах бол `PAYMENTS_ENABLED=0` хэвээр байхад `WIRE_WEBHOOK_SECRET`-ийг тохируулж болно. Wire нэг project-д нэг идэвхтэй endpoint зөвшөөрдөг. WAF ашигладаг бол Wire-ийн зааврын дагуу зөвхөн webhook замд `65.109.117.186` хаягийг зөвшөөрнө. [Wire Webhooks](https://docs.wire.mn/en/docs/guides/webhooks)
 
+Verify хийсний дараа **Render → Logs** хэсэгт `wire_webhook` гэж шүүнэ. Лог нь HTTP төлөв, серверээс үүсгэсэн хүсэлтийн ID, шалтгааны кодыг хадгална.
+
+| Логийн үр дүн | Онош |
+| --- | --- |
+| `verification_accepted` · 200 | Wire-ийн баталгаажуулах хүсэлтийн гарын үсэг зөв. |
+| `secret_missing`, `secret_whitespace` · 503 | `WIRE_WEBHOOK_SECRET` хоосон эсвэл эхлэл, төгсгөлд илүү зайтай. Тухайн endpoint-ийн нууцыг Render Environment-д зөв хадгалж, шинэ deploy-д хэрэгжүүлнэ. |
+| `signature_missing`, `signature_malformed` · 400 | `WirePayment-Signature` header байхгүй эсвэл формат буруу. |
+| `signature_mismatch` · 400 | Нууц болон дамжуулсан хүсэлтийн эх байтаар тооцсон гарын үсэг зөрсөн. Wire project-ийн тухайн endpoint-д харгалзах нууцыг тулгаж, дамжуулагч хүсэлтийн body-г өөрчилсөн эсэхийг шалгана. |
+| `timestamp_out_of_range` · 400 | Хүсэлтийн гарын үсгийн цаг серверийн цагаас 300 секундээс их зөрсөн. |
+
 ## Захиалга ба нөөц
 
 - Захиалга үүсэхэд сервер каталогийн үнээр дүнг тооцоолж хадгална. Төлбөр нээхдээ хадгалсан дүнг бүхэл MNT-өөр Wire-д өгнө. Хэрэглэгч Wire төлбөрөө нээх мөчид SQLite нөөцийг шалгаж, уг захиалгад нэг удаа хасна. Админ өмнө нь захиалгыг баталгаажуулж нөөц хассан бол тэр бүртгэлийг ашиглана.

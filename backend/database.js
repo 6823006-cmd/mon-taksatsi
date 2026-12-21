@@ -2,6 +2,7 @@
 const { DatabaseSync } = require("node:sqlite");
 const path = require("node:path");
 const fs = require("node:fs");
+const { storagePaths } = require("./lib/storage");
 const { seedCatalog, reviseCatalogWarning, updateSalesCatalog, varyEstimatedStock } = require("./catalog-research.js");
 const { installSpringCatalog } = require("./spring-catalog.js");
 
@@ -10,7 +11,7 @@ const { installSpringCatalog } = require("./spring-catalog.js");
 // SQLite өгөгдлийн сангийн тохиргоо
 // ========================================
 
-const dbPath = path.resolve(process.env.DB_PATH || path.join(__dirname, "mon_taksatsi.db"));
+const dbPath = storagePaths().database;
 const existingDatabase = fs.existsSync(dbPath);
 const db = new DatabaseSync(dbPath);
 

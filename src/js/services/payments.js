@@ -1,5 +1,9 @@
 import { API_BASE } from "./api.js";
 
+const moneyFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+export const paymentMoney = amount => moneyFormat.format(Number(amount) || 0) + "\u00a0₮";
+export const paymentLink = orderNumber => `#/payment?order=${encodeURIComponent(orderNumber)}`;
+
 export const PAYMENT_LABELS = Object.freeze({
   unpaid: "Төлбөр бүртгэгдээгүй",
   pending: "Төлбөр хүлээгдэж байна",
@@ -22,7 +26,9 @@ export async function orderRequest(action, data) {
   }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result?.success) {
-    throw new Error(result?.message || "Захиалгын мэдээлэл авахад алдаа гарлаа.");
+    const error = new Error(result?.message || "Захиалгын мэдээлэл авахад алдаа гарлаа.");
+    error.status = response.status;
+    throw error;
   }
   return result;
 }

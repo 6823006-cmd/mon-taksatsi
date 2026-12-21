@@ -38,6 +38,7 @@ import { LoginPage, initLoginPage } from "./pages/login.js";
 import { isAdminSignedIn, verifyAdminSession } from "./services/admin-auth.js";
 
 import { initPageAnimations } from "./animations.js";
+import { PaymentPage, initPaymentPage } from "./pages/payment.js";
 
 function updateCartBadge() {
   const badge = document.getElementById("mt-nav-cart-count");
@@ -63,6 +64,7 @@ const routes = {
   "/care": CarePage,
   "/cart": CartPage,
   "/checkout": CheckoutPage,
+  "/payment": PaymentPage,
   "/orders": OrdersPage
 };
 
@@ -197,6 +199,10 @@ function initializePage(path, params) {
 
     case "/checkout":
       initCheckoutPage();
+      break;
+
+    case "/payment":
+      initPaymentPage(params);
       break;
 
     case "/orders":

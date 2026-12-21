@@ -9,6 +9,7 @@ import {
   refreshCartFromServer
 } from "../services/cart.js";
 import { productImageSource, productPhotos } from "../services/product-photos.js";
+import { paymentStepper } from "./payment.js";
 
 // ==========================================
 // МОН ТАКСАЦИ ХХК
@@ -235,6 +236,7 @@ export function CartPage() {
         <div class="mt-cart-heading">
           <h1>Миний сагс</h1>
         </div>
+        ${paymentStepper(0)}
 
         <div
           id="cart-message"
