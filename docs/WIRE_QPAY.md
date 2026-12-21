@@ -1,6 +1,6 @@
 # Wire.mn QPay тохируулах
 
-Энэ сайт Node.js, Express, SQLite ашигладаг. Express нь `src/` дэх frontend болон `/api/` замуудыг нэг хаягаас үйлчилнэ. Wire нь өөрийн төлбөрийн хуудсаар QR код болон банкны аппын холбоос харуулна. [Wire Hosted Checkout](https://docs.wire.mn/en/docs/guides/hosted-checkout)
+Express нь `src/` дэх frontend болон `/api/` замуудыг нэг хаягаас үйлчилнэ. Шинэ QPay нэхэмжлэлд сервер Wire PaymentIntent үүсгээд баталгаажуулна. Сайт Wire-ийн буцаасан QR болон банкны аппын холбоосыг харуулж, төлөвийг автоматаар шалгана. Өмнө үүссэн Wire checkout session өөрийн төлбөрийн хуудсаар үргэлжилнэ. [Wire Quickstart](https://docs.wire.mn/en/docs/quickstart) · [Wire Hosted Checkout](https://docs.wire.mn/en/docs/guides/hosted-checkout)
 
 ## Тохиргоо
 
@@ -12,7 +12,8 @@
 | `WIRE_API_KEY` | Тухайн Wire project-ийн серверийн нууц түлхүүр |
 | `WIRE_WEBHOOK_SECRET` | Тухайн webhook endpoint-ийг үүсгэхэд Wire-аас өгсөн `whsec_…` гарын үсгийн нууц |
 | `WIRE_QPAY_OPERATOR` | Connectors хэсэгт харагдах QPay операторын ID. Анхны утга `qpay`. |
-| `PUBLIC_BASE_URL` | Дэлгүүрийн гадаад үндсэн HTTPS хаяг. Render дээр хоосон байвал `RENDER_EXTERNAL_URL`-ийг ашиглана. |
+| `WIRE_QPAY_MODE` | Шинэ нэхэмжлэлд `direct`. Wire-ийн хуудас хэрэгтэй үед `hosted`. Эхэлсэн нэхэмжлэл анхны замаараа үргэлжилнэ. |
+| `PUBLIC_BASE_URL` | Production-д `https://ointaksatsi.shop`. |
 | `NODE_ENV`, `TRUST_PROXY` | Caddy ашиглавал `NODE_ENV=production`, `TRUST_PROXY=1`. |
 
 Wire Project → **Connectors** хэсэгт QPay идэвхтэй, орлого авах данс зөв холбогдсон эсэхийг шалгана. Сайт зөвхөн тохируулсан операторыг санал болгоно. Wire-ийн төсөл дээрх QPay-ийн үндсэн дансаар төлбөр суух бөгөөд мерчантын дансны дугаар API хүсэлтэд явахгүй. [Wire оператор идэвхжүүлэх заавар](https://docs.wire.mn/en/docs/guides/going-live)
@@ -34,7 +35,7 @@ npm.cmd --prefix backend start
 1. Сервер дээр одоогийн өгөгдлийн санг `npm --prefix backend run backup` командаар нөөцөлнө. `DB_PATH` өмнөх SQLite файлыг зааж, байнгын диск дээр байрлана.
 2. `npm --prefix backend ci --omit=dev` ажиллуулна. Caddy ашиглаж байгаа бол `STORE_DOMAIN`-д домэйноо өгнө. `deploy/Caddyfile` нь HTTPS хүсэлтийг `127.0.0.1:3000` руу дамжуулна.
 3. Wire Dashboard → тухайн project → **Webhook** хэсэгт **`https://<сайтын-домэйн>/api/webhooks/wire`** оруулна. Жишээлбэл `PUBLIC_BASE_URL` нь `https://shop.example.mn` бол URL нь **`https://shop.example.mn/api/webhooks/wire`** байна.
-4. `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` эвентүүдийг сонгоно. Wire-аас өгсөн нууцыг серверийн `WIRE_WEBHOOK_SECRET`-д хадгалаад `npm --prefix backend start` ажиллуулна. Сервер асаахад SQLite v11 шинэчлэл автоматаар хийгдэнэ.
+4. `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` эвентүүдийг сонгоно. Wire-аас өгсөн нууцыг серверийн `WIRE_WEBHOOK_SECRET`-д хадгалаад `npm --prefix backend start` ажиллуулна. Сервер асаахад SQLite v12 шинэчлэл автоматаар хийгдэнэ.
 5. Dashboard дээр **Verify** дарна. Сервер зөв гарын үсэгтэй `endpoint.verification` хүсэлтэд `200` буцаана. Зөвхөн URL баталгаажуулах бол `PAYMENTS_ENABLED=0` хэвээр байхад `WIRE_WEBHOOK_SECRET`-ийг тохируулж болно. Wire нэг project-д нэг идэвхтэй endpoint зөвшөөрдөг. WAF ашигладаг бол Wire-ийн зааврын дагуу зөвхөн webhook замд `65.109.117.186` хаягийг зөвшөөрнө. [Wire Webhooks](https://docs.wire.mn/en/docs/guides/webhooks)
 
 Verify хийсний дараа **Render → Logs** хэсэгт `wire_webhook` гэж шүүнэ. Лог нь HTTP төлөв, серверээс үүсгэсэн хүсэлтийн ID, шалтгааны кодыг хадгална.
@@ -50,7 +51,7 @@ Verify хийсний дараа **Render → Logs** хэсэгт `wire_webhook`
 ## Захиалга ба нөөц
 
 - Захиалга үүсэхэд сервер каталогийн үнээр дүнг тооцоолж хадгална. Төлбөр нээхдээ хадгалсан дүнг бүхэл MNT-өөр Wire-д өгнө. Хэрэглэгч Wire төлбөрөө нээх мөчид SQLite нөөцийг шалгаж, уг захиалгад нэг удаа хасна. Админ өмнө нь захиалгыг баталгаажуулж нөөц хассан бол тэр бүртгэлийг ашиглана.
-- Wire цуцалсан төлбөрийг серверээр баталгаажуулахад checkout-ийн үеэр нөөцөлсөн бараа буцаад, захиалга «Шинэ» төлөвт орно. Өмнө нь админ баталгаажуулсан захиалгын нөөцийг админ төлөвөөр удирдана. Банкны аппын нэг амжилтгүй оролдлогын дараа нээлттэй checkout-оо дахин ашиглаж болно.
+- Wire цуцалсан төлбөрийг серверээр баталгаажуулахад checkout-ийн үеэр нөөцөлсөн бараа буцаад, захиалга «Шинэ» төлөвт орно. Өмнө нь админ баталгаажуулсан захиалгын нөөцийг админ төлөвөөр удирдана. Сайт дээрх амжилтгүй QPay нэхэмжлэлийг дахин оролдохдоо хуучныг Wire дээр хааж, дараа нь шинэ нэхэмжлэл үүсгэнэ. Wire checkout хуучин session-ээ үргэлжлүүлнэ.
 - Буцах хуудас захиалгын дугаарыг бөглөнө. Эрх баталгаатай үед сервер Wire-ээс дүн, валют, захиалга, оператор, төлбөрийн ID болон гүйлгээг тулгаж шалгана. Wire-ээс хариу тодорхойгүй тасарвал ижил idempotency түлхүүр ашиглана. Анхны intent-ийн ID тодорхойгүй 47 цаг болсон оролдлогыг дэлгүүр Wire Dashboard дээр захиалгын дугаараар тулгаж шалгана. [Wire idempotency](https://docs.wire.mn/docs/concepts/idempotency)
 - Админы тайлан амжилттай баталгаажсан нийт борлуулалтыг харуулна. Төлсөн огноонд амжилтын webhook-ийн цаг, webhook-оос өмнө шалгасан бол сервер баталгаажуулсан цаг орно. Буцаан олголтыг энэ тайланд автоматаар суутгахгүй.
 

@@ -204,10 +204,13 @@ app.get("/", (req, res) => {
 });
 
 app.get("/api/health", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const revision = process.env.RENDER_GIT_COMMIT;
   success(res, {
     status: "Ажиллаж байна",
     project: "Ойн Таксаци ХХК",
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    ...(/^[a-f0-9]{40}$/.test(revision || "") && { revision })
   });
 });
 
@@ -434,12 +437,12 @@ app.post("/api/orders", checkoutLimit, (req, res) => {
     });
 
     if (!order.replay) {
-      sendOrderEmail(order, customerInfo, order.items)
+      sendOrderEmail({ ...order, paymentMethod }, customerInfo, order.items)
         .catch(() => console.error("Захиалгын имэйл илгээж чадсангүй."));
     }
 
     success(res, {
-      message: "Захиалга бүртгэгдлээ.",
+      message: paymentMethod === "wire" ? "Төлбөр хүлээгдэж байна." : "Захиалга бүртгэгдлээ.",
       order: {
         id: order.id,
         orderNumber: order.orderNumber,
@@ -857,7 +860,8 @@ app.get("/api/admin/reports", requireAdmin, (req, res) => {
     SELECT o.order_number AS orderNumber, o.status AS deliveryStatus,
       COALESCE(p.status, w.payment_status, 'unpaid') AS paymentStatus,
       COALESCE(p.amount, w.payment_amount) AS amount, COALESCE(p.paid_at, w.paid_at) AS paidAt,
-      COALESCE(w.charge_id, p.invoice_id) AS reference
+      COALESCE(w.payment_intent_id, p.invoice_id) AS invoiceReference,
+      COALESCE(w.operator_charge_id, w.charge_id, p.invoice_id) AS reference
     FROM orders o
     LEFT JOIN payments p ON p.order_id = o.id
     LEFT JOIN wire_payments w ON w.id = (

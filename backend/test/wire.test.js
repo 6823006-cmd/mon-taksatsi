@@ -24,15 +24,18 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
     JWT_SECRET: randomUUID() + randomUUID(), ORDER_ACCESS_SECRET: randomUUID() + randomUUID(),
     ADMIN_USERNAME: "wire-fixture", ADMIN_PASSWORD_HASH: bcrypt.hashSync(password, 4),
     PUBLIC_BASE_URL: "https://shop.example.invalid", PAYMENTS_ENABLED: "1", WIRE_API_KEY: "mock-key", WIRE_WEBHOOK_SECRET: secret,
-    WIRE_QPAY_OPERATOR: "qpay", QPAY_MODE: "", OIN_TAKSATSI_GMAIL_USER: "", OIN_TAKSATSI_GMAIL_APP_PASSWORD: ""
+    WIRE_QPAY_OPERATOR: "qpay", WIRE_QPAY_MODE: "hosted", QPAY_MODE: "",
+    OIN_TAKSATSI_GMAIL_USER: "", OIN_TAKSATSI_GMAIL_APP_PASSWORD: ""
   });
   const nativeFetch = global.fetch;
   const intents = new Map();
   const sessions = new Map();
   const charges = new Map();
   const byKey = new Map();
+  const confirmations = new Map();
   let loseIntentResponse = false;
   let loseSessionResponse = false;
+  let loseConfirmResponse = false;
   let intentPosts = 0;
   let sessionPosts = 0;
   global.fetch = async (input, options) => {
@@ -64,6 +67,33 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
           throw new Error("fixture network timeout after server created intent");
         }
         return Response.json(byKey.get(key));
+      }
+      const action = url.pathname.match(/^\/v1\/payment_intents\/([^/]+)\/(confirm|cancel)$/);
+      if (action) {
+        const [, id, operation] = action;
+        const intent = intents.get(id);
+        assert.ok(intent);
+        assert.ok(![...sessions.values()].some(session => session.payment_intent === id));
+        assert.equal(key, `${operation}-${intent.metadata.attempt_key}`);
+        if (byKey.has(key)) return Response.json(byKey.get(key));
+        assert.equal(intent.status, "requires_payment_method");
+        if (operation === "confirm") {
+          assert.equal(body.operator, "qpay");
+          assert.equal(body.return_url, `https://shop.example.invalid/#/payment?order=${intent.metadata.order_number}`);
+          confirmations.set(id, (confirmations.get(id) || 0) + 1);
+          intent.status = "requires_action";
+          intent.selected_operator = "qpay";
+          intent.next_action = { type: "qr", qr: { text: "TEST ONLY - " + id, deeplinks: [
+            { name: "Тест банк", link: "fixturebank://pay?invoice=" + id },
+            { name: "Invalid", link: "javascript://example.invalid/run" }, null
+          ] } };
+        } else intent.status = "canceled";
+        byKey.set(key, structuredClone(intent));
+        if (operation === "confirm" && loseConfirmResponse) {
+          loseConfirmResponse = false;
+          throw new Error("fixture network timeout after invoice confirmation");
+        }
+        return Response.json(intent);
       }
       assert.equal(url.pathname, "/v1/checkout/sessions");
       sessionPosts++;
@@ -166,7 +196,9 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   loseSessionResponse = true;
   assert.equal((await start(auth)).status, 502);
   assert.equal(stock(), 2);
+  process.env.WIRE_QPAY_MODE = "direct";
   const starts = await Promise.all([start(auth), start(auth)]);
+  process.env.WIRE_QPAY_MODE = "hosted";
   assert.ok(starts.every(response => response.status === 200 && response.body.checkoutUrl === "https://pay.wire.mn/c/cs_1"));
   assert.equal(intentPosts, 1);
   assert.equal(sessionPosts, 2);
@@ -254,6 +286,32 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
   assert.equal(intents.size, 4);
   assert.equal((await call("/api/admin/reports?period=day", null, { token })).body.paidTotal, 9000);
 
+  process.env.WIRE_QPAY_MODE = "direct";
+  await t.test("Direct QPay invoice recovers from a lost response and only verified payments enter revenue", async () => {
+    db.prepare("UPDATE products SET stock = 1 WHERE id = ?").run(productId);
+    const order = await create();
+    loseConfirmResponse = true;
+    assert.equal((await start(order)).status, 502);
+    const responses = await Promise.all([check(order), check(order)]);
+    const intent = [...intents.values()].findLast(entry => entry.metadata.order_number === order.orderNumber);
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      assert.match(response.body.qrImageUrl, /^data:image\/png;base64,/);
+      assert.deepEqual(response.body.bankLinks, [{ name: "Тест банк", url: "fixturebank://pay?invoice=" + intent.id }]);
+      assert.equal(response.body.checkoutUrl, undefined);
+    }
+    assert.equal(confirmations.get(intent.id), 1);
+    assert.equal((await call("/api/orders/lookup", order)).body.order.receipt, undefined);
+    assert.equal((await call("/api/admin/reports?period=year", null, { token })).body.paidTotal, 9000);
+    settle(intent);
+    assert.equal((await check(order)).body.paymentStatus, "paid");
+    const report = (await call("/api/admin/reports?period=year", null, { token })).body;
+    assert.equal(report.paidTotal, 13500);
+    assert.equal(report.transactions.find(row => row.orderNumber === order.orderNumber).invoiceReference, intent.id);
+    assert.equal(stock(), 0);
+    assert.equal(sessions.size, 4);
+  });
+
   if (process.env.PLAYWRIGHT_MODULE) {
     db.prepare("UPDATE products SET stock = 3 WHERE id = ?").run(productId);
     const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
@@ -268,14 +326,7 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
           return showModal.call(this);
         };
       });
-      await page.route("https://pay.wire.mn/**", route => {
-        const session = sessions.get(new URL(route.request().url()).pathname.split("/").at(-1));
-        const intent = intents.get(session.payment_intent);
-        intent.status = "requires_action";
-        intent.selected_operator = "qpay";
-        intent.next_action = { type: "qr", qr: { text: "TEST ONLY - " + intent.id } };
-        return route.fulfill({ contentType: "text/html", body: "<h1>Mock Wire checkout</h1>" });
-      });
+      await page.route("https://pay.wire.mn/**", route => route.abort());
       const screenshotDir = process.env.PAYMENT_SCREENSHOTS_DIR;
       async function screenshot(file) {
         if (!screenshotDir) return;
@@ -308,23 +359,29 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
           await page.setViewportSize({ width: 390, height: 844 });
         }
         const submitted = page.waitForResponse(response => response.url().endsWith("/api/orders") && response.request().method() === "POST");
+        const invoiceOpened = page.waitForResponse(response => response.url().endsWith("/api/orders/payment/checkout"));
         await page.getByRole("button", { name: "QPay-ээр төлөх" }).click();
         const orderResponse = await submitted;
         assert.equal(orderResponse.status(), 201);
         const { order } = await orderResponse.json();
         assert.equal(order.paymentMethod, "wire");
         numbers.push(order.orderNumber);
-        await page.waitForURL(base + "/#/payment?order=" + order.orderNumber + "&start=1");
-        await page.getByRole("button", { name: "Wire дээр QPay-ээр төлөх" }).waitFor();
+        await page.waitForURL(base + "/#/payment?order=" + order.orderNumber);
+        assert.equal((await invoiceOpened).status(), 200);
+        await page.getByRole("img", { name: "QPay төлбөрийн QR код" }).waitFor();
         assert.equal(await page.evaluate(() => window.legacyCheckoutModalCount), 0);
         assert.equal(await page.locator(".mt-order-dialog[open]").count(), 0);
         assert.equal(await page.evaluate(() => sessionStorage.getItem("mon_taksatsi_pending_success")), null);
         assert.equal(await page.locator("[data-payment-state=paid]").count(), 0);
         if (!index) await screenshot("checkout-direct-payment-mobile.png");
-        await page.getByRole("button", { name: "Wire дээр QPay-ээр төлөх" }).click();
-        await page.waitForURL(`https://pay.wire.mn/c/cs_${sessions.size}`);
-        await page.getByRole("heading", { name: "Mock Wire checkout" }).waitFor();
-        await page.goto(base + "/#/payment?order=" + order.orderNumber);
+        if (!index && screenshotDir) {
+          await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+          await screenshot("payment-dark-mobile.png");
+          await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+        }
+        await page.locator(".mt-payment-banks summary").click();
+        assert.match(await page.getByRole("link", { name: "Тест банк" }).getAttribute("href"), /^fixturebank:/);
+        await page.reload();
         await page.getByRole("img", { name: "QPay төлбөрийн QR код" }).waitFor();
         assert.equal(await page.locator("[data-payment-state=paid]").count(), 0);
         if (!index) await screenshot("payment-pending-mobile.png");
@@ -341,14 +398,17 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
           assert.equal(await deliver(wireEvent("canceled", intent)), 204);
           await page.getByRole("button", { name: "Төлбөр шалгах" }).click();
           await page.getByRole("heading", { name: expired ? "Төлбөрийн хугацаа дууссан" : "Төлбөр цуцлагдсан" }).waitFor();
-          const previous = intent.id;
-          await page.getByRole("button", { name: "Дахин төлөх" }).click();
-          await page.getByRole("button", { name: "Wire дээр QPay-ээр төлөх" }).waitFor();
-          intent = [...intents.values()].findLast(entry => entry.metadata.order_number === order.orderNumber);
-          assert.notEqual(intent.id, previous);
         }
+        const previous = intent.id;
+        const retryOpened = page.waitForResponse(response => response.url().endsWith("/api/orders/payment/checkout"));
+        await page.getByRole("button", { name: "Дахин төлөх" }).click();
+        assert.equal((await retryOpened).status(), 200);
+        await page.getByRole("img", { name: "QPay төлбөрийн QR код" }).waitFor();
+        intent = [...intents.values()].findLast(entry => entry.metadata.order_number === order.orderNumber);
+        assert.notEqual(intent.id, previous);
+        assert.equal(confirmations.get(intent.id), 1);
         settle(intent);
-        await page.getByRole("button", { name: "Төлбөр шалгах" }).click();
+        if (index) await page.getByRole("button", { name: "Төлбөр шалгах" }).click();
         await page.getByRole("heading", { name: "Төлбөр амжилттай төлөгдлөө!" }).waitFor();
         await page.reload();
         await page.getByRole("heading", { name: "Төлбөр амжилттай төлөгдлөө!" }).waitFor();
@@ -364,22 +424,29 @@ test("Wire QPay checkout, retries, webhook reconciliation and SQLite stock", asy
         }
       }
       assert.equal(new Set(numbers).size, 3);
-      assert.equal(intents.size, 9);
-      assert.equal(sessions.size, 9);
+      assert.equal(intents.size, 11);
+      assert.equal(sessions.size, 4);
       assert.equal(stock(), 0);
       await page.getByRole("link", { name: "Захиалгын дэлгэрэнгүй харах" }).click();
       await page.locator(`[data-order="${numbers[2]}"]`).waitFor();
       assert.equal(await page.locator("[data-order]").count(), 3);
-      if (screenshotDir) {
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await screenshot("order-history.png");
-        await page.goto(base + "/#/login");
-        await page.locator("#admin-username").fill("wire-fixture");
-        await page.locator("#admin-password").fill(password);
-        await page.locator("#admin-login-form button[type=submit]").click();
-        await page.getByRole("heading", { name: "Төлбөрийн тойм" }).waitFor();
-        await screenshot("admin-payments.png");
-      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await screenshot("order-history.png");
+      await page.goto(base + "/#/login");
+      await page.locator("#admin-username").fill("wire-fixture");
+      await page.locator("#admin-password").fill(password);
+      await page.locator("#admin-login-form button[type=submit]").click();
+      await page.getByRole("heading", { name: "Төлбөрийн тойм" }).waitFor();
+      await screenshot("admin-payments.png");
+      await page.locator('[data-admin-section="reports"]').click();
+      const reportCSV = page.getByRole("button", { name: "Төлбөрийн дэлгэрэнгүй CSV" });
+      await reportCSV.waitFor();
+      await screenshot("admin-payment-report.png");
+      const exportFile = page.waitForEvent("download");
+      await reportCSV.click();
+      const csv = fs.readFileSync(await (await exportFile).path(), "utf8");
+      assert.match(csv, /Нэхэмжлэл/);
+      assert.match(csv, /"4500"/);
       await page.goto(base + "/#/payment?order=MT-UNKNOWN");
       await page.getByRole("heading", { name: "Захиалга олдсонгүй" }).waitFor();
       await page.evaluate(({ orderNumber, accessToken }) => {

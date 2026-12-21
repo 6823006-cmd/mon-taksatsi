@@ -87,7 +87,7 @@ test("store migration, authorization, fulfillment, checkout and payment", async 
     return { status: response.status, json: await response.json(), headers: response.headers };
   }
 
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 11);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 12);
   const before = fs.readdirSync(path.join(dir, "backups"));
   assert.equal(before.length, 1);
   const oldCopy = new DatabaseSync(path.join(dir, "backups", before[0]), { readOnly: true });

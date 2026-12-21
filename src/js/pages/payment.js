@@ -1,7 +1,9 @@
 import { escapeHTML } from "../utils/html.js";
 import { ORDER_NUMBER, savedOrders } from "../services/order-history.js";
-import { openWireCheckout, orderRequest, paymentMoney } from "../services/payments.js";
+import { openWireCheckout, orderRequest, paymentLink, paymentMoney } from "../services/payments.js";
 
+const AUTO_CHECK_DELAY_MS = 8_000;
+const AUTO_CHECK_ERROR_DELAY_MS = 30_000;
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
   hourCycle: "h23", timeZone: "Asia/Ulaanbaatar"
@@ -10,8 +12,8 @@ const states = {
   loading: ["fa-spinner fa-spin", "Төлбөрийн мэдээлэл шалгаж байна", "Серверээс захиалгын төлөвийг авч байна."],
   received: ["fa-check", "Захиалга бүртгэгдлээ", "Захиалгын дугаар болон утсаар төлөвөө шалгаж болно."],
   unpaid: ["fa-clipboard", "Төлбөр төлөхөд бэлэн", "QPay нэхэмжлэлээ нээгээд төлнө үү."],
-  pending: ["fa-clock-rotate-left", "Төлбөр хүлээгдэж байна", "QR кодыг уншуулах эсвэл банкны апп-аар төлөөд төлөвөө шалгана уу."],
-  failed: ["fa-circle-exclamation", "Төлбөр амжилтгүй", "QPay хуудсаар төлбөрөө дахин оролдоно уу."],
+  pending: ["fa-clock-rotate-left", "Төлбөр хүлээгдэж байна", "QR код уншуулах эсвэл банкны апп-аар төлнө үү. Төлөв автоматаар шинэчлэгдэнэ."],
+  failed: ["fa-circle-exclamation", "Төлбөр амжилтгүй", "Энэ захиалгын төлбөрийг дахин оролдоно уу."],
   expired: ["fa-clock-rotate-left", "Төлбөрийн хугацаа дууссан", "Төлбөрөө үргэлжлүүлэхийн тулд шинэ нэхэмжлэл үүсгэнэ үү."],
   canceled: ["fa-xmark", "Төлбөр цуцлагдсан", "Та энэ захиалгын төлбөрийг дахин эхлүүлэх боломжтой."],
   orderCanceled: ["fa-xmark", "Захиалга цуцлагдсан", "Шинэ захиалга хийх бол бүтээгдэхүүний жагсаалт руу орно уу."],
@@ -88,7 +90,7 @@ function paidReceipt(order) {
       <header class="mt-receipt-hero">
         <div class="mt-receipt-art" aria-hidden="true"><i class="fa-solid fa-check"></i>
           <span class="mt-receipt-tree"><i class="fa-solid fa-seedling"></i><i class="fa-solid fa-tree"></i></span></div>
-        <div><h1>Төлбөр амжилттай төлөгдлөө!</h1><p>Таны захиалга баталгаажлаа.</p></div>
+        <div><h1>Төлбөр амжилттай төлөгдлөө!</h1><p>Таны захиалга баталгаажлаа. Биднийг сонгосон танд баярлалаа.</p></div>
       </header>
       <h2>Захиалгын баримт</h2>
       ${receiptDetails(order)}
@@ -139,11 +141,14 @@ function waitingPage(order, details, state, message) {
           ${details?.expiresAt ? `<p data-payment-deadline="${Number(details.expiresAt)}"></p>` : ""}
           <div class="mt-payment-actions">
             ${canResume ? '<button type="button" class="mt-orders-action mt-payment-primary" data-payment="open">Wire дээр QPay-ээр төлөх</button>' : ""}
-            ${!canResume && order.canPay && !["orderCanceled", "missing"].includes(state)
+            ${!canResume && !details?.waitingForPayment && order.canPay && !["orderCanceled", "missing"].includes(state)
               ? `<button type="button" class="mt-orders-action mt-payment-primary" data-payment="start">${["failed", "expired", "canceled"].includes(state) ? "Дахин төлөх" : "QPay нэхэмжлэл нээх"}</button>` : ""}
             ${state !== "orderCanceled" ? '<button type="button" class="mt-orders-action" data-payment="check">Төлбөр шалгах</button>' : ""}
             ${state === "orderCanceled" || state === "stock" ? '<a class="mt-orders-action" href="#/products">Бүтээгдэхүүн үзэх</a>' : ""}
           </div>
+          ${details?.bankLinks?.length ? `<details class="mt-payment-banks"><summary>Банкны апп-аар төлөх</summary>
+            <ul>${details.bankLinks.map(bank => `<li><a href="${escapeHTML(bank.url)}">${escapeHTML(bank.name)}</a></li>`).join("")}</ul>
+          </details>` : ""}
         </div>
         ${details?.qrImageUrl ? `<figure class="mt-payment-qr"><img src="${escapeHTML(details.qrImageUrl)}" width="184" height="184" alt="QPay төлбөрийн QR код"><figcaption>Банкны апп-аар уншуулна уу</figcaption></figure>` : ""}
       </div>` : `<div class="mt-payment-actions">
@@ -161,15 +166,21 @@ export function initPaymentPage(params) {
   let details;
   let running = false;
   let timer;
+  let poll;
+  let markup;
   const credentials = { orderNumber, accessToken };
 
   function render(state, message) {
-    clearInterval(timer);
     if (!root.isConnected) return;
     root.setAttribute("aria-busy", "false");
-    if (order?.paymentStatus === "paid" && order.receipt) root.innerHTML = paidReceipt(order);
-    else if (state === "received") root.innerHTML = receivedOrder(order);
-    else root.innerHTML = waitingPage(order, details, state, message);
+    let nextMarkup;
+    if (order?.paymentStatus === "paid" && order.receipt) nextMarkup = paidReceipt(order);
+    else if (state === "received") nextMarkup = receivedOrder(order);
+    else nextMarkup = waitingPage(order, details, state, message);
+    if (markup === nextMarkup) return;
+    clearInterval(timer);
+    markup = nextMarkup;
+    root.innerHTML = markup;
     const deadline = root.querySelector("[data-payment-deadline]");
     if (!deadline) return;
     function tick() {
@@ -182,6 +193,7 @@ export function initPaymentPage(params) {
         const resume = root.querySelector('[data-payment="open"]');
         if (resume) resume.disabled = true;
         root.querySelector(".mt-payment-qr")?.setAttribute("hidden", "");
+        root.querySelector(".mt-payment-banks")?.setAttribute("hidden", "");
         clearInterval(timer);
       }
     }
@@ -189,14 +201,27 @@ export function initPaymentPage(params) {
     tick();
   }
 
+  function scheduleCheck(delay) {
+    clearTimeout(poll);
+    if (!root.isConnected || !order?.canCheckPayment || order.paymentStatus !== "pending") return;
+    poll = setTimeout(() => {
+      if (!root.isConnected) return;
+      if (document.hidden) scheduleCheck(AUTO_CHECK_DELAY_MS);
+      else void load("poll");
+    }, delay);
+  }
+
   async function load(action) {
     if (running) return;
+    clearTimeout(poll);
     running = true;
-    root.setAttribute("aria-busy", "true");
-    root.querySelectorAll("button").forEach(button => { button.disabled = true; });
+    let nextCheck = AUTO_CHECK_DELAY_MS;
+    if (action !== "poll") root.setAttribute("aria-busy", "true");
     try {
-      order = (await orderRequest("lookup", credentials)).order;
-      details = null;
+      if (action !== "poll") {
+        order = (await orderRequest("lookup", credentials)).order;
+        details = null;
+      }
       if (order.status === "Цуцлагдсан" && !order.receipt) return render("orderCanceled");
       if (order.receipt) return render("paid");
       if (order.paymentMethod !== "wire") return render("received");
@@ -210,11 +235,16 @@ export function initPaymentPage(params) {
       }
       render(order.status === "Цуцлагдсан" ? "orderCanceled" : order.paymentStatus);
     } catch (error) {
+      if (action === "poll" && error.status !== 404) {
+        nextCheck = AUTO_CHECK_ERROR_DELAY_MS;
+        return;
+      }
       const state = error.status === 404 ? "missing" : /үлдэгдэл.*хүрэлцэхгүй/i.test(error.message) ? "stock" : "error";
       if (state === "missing") order = null;
       render(state, state === "missing" ? "" : error.message);
     } finally {
       running = false;
+      scheduleCheck(nextCheck);
     }
   }
 
@@ -222,9 +252,11 @@ export function initPaymentPage(params) {
     const action = event.target.closest("[data-payment]")?.dataset.payment;
     if (action === "print") window.print();
     if (action === "download" && order?.receipt) downloadReceipt(order);
-    if (action === "open" && details?.checkoutUrl) openWireCheckout(details.checkoutUrl);
+    if (action === "open" && !running && details?.checkoutUrl) openWireCheckout(details.checkoutUrl);
     if (action === "start" || action === "check") void load(action === "start" ? "checkout" : "check");
   });
   if (!ORDER_NUMBER.test(orderNumber || "") || !accessToken) return render("missing");
-  void load(params.get("start") === "1" ? "checkout" : "check");
+  const startPayment = params.get("start") === "1";
+  if (startPayment) history.replaceState(history.state, "", paymentLink(orderNumber));
+  void load(startPayment ? "checkout" : "check");
 }

@@ -22,7 +22,7 @@ db.exec("PRAGMA foreign_keys = ON");
 db.exec("PRAGMA busy_timeout = 5000");
 
 const initialVersion = db.prepare("PRAGMA user_version").get().user_version;
-if (existingDatabase && initialVersion < 11) {
+if (existingDatabase && initialVersion < 12) {
     const backupDir = path.join(path.dirname(dbPath), "backups");
     fs.mkdirSync(backupDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -343,6 +343,17 @@ if (db.prepare("PRAGMA user_version").get().user_version < 11) {
         db.exec("ROLLBACK");
         throw error;
     }
+}
+
+// Өмнө үүсгэсэн нэхэмжлэл Wire-ийн төлбөрийн хуудсаар үргэлжилнэ.
+if (db.prepare("PRAGMA user_version").get().user_version < 12) {
+    db.exec(`
+        BEGIN IMMEDIATE;
+        ALTER TABLE wire_payments ADD COLUMN checkout_mode TEXT NOT NULL DEFAULT 'hosted'
+            CHECK (checkout_mode IN ('direct', 'hosted'));
+        PRAGMA user_version = 12;
+        COMMIT;
+    `);
 }
 
 // ========================================

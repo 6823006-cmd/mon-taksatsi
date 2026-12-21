@@ -14,11 +14,24 @@ const acceptedEvents = new Set([
 const retryWindow = 47 * 60 * 60;
 const unixNow = () => Math.floor(Date.now() / 1000);
 
+function bankLinks(qr) {
+  if (!Array.isArray(qr?.deeplinks)) return [];
+  return qr.deeplinks.slice(0, 40).flatMap(entry => {
+    const { name, link } = entry ?? {};
+    if (typeof name !== "string" || !name.trim() || typeof link !== "string" ||
+        link.length > 4096 || /[\u0000-\u0020\u007f]/.test(link)) return [];
+    try {
+      const url = new URL(link);
+      const externalApp = /^[a-z][a-z\d+.-]*:\/\//i.test(link) &&
+        !/^(?:https?|javascript|vbscript|data|file|blob|about|intent|chrome|edge|ms-settings|res|ftp|ws|wss):$/i.test(url.protocol);
+      if (!url.hostname || url.username || url.password || (url.protocol !== "https:" && !externalApp)) return [];
+      return [{ name: name.trim().slice(0, 80), url: url.href }];
+    } catch { return []; }
+  });
+}
+
 // Wire-ийн баталгаажсан intent-оос зөвхөн харуулахад шаардлагатай QR зургийг авна.
-async function qrImageFor(intent, operator) {
-  if (intent?.status !== "requires_action" || intent.selected_operator !== operator ||
-      intent.next_action?.type !== "qr") return "";
-  const qr = intent.next_action.qr;
+async function qrImageFor(qr) {
   const image = qr?.image_url;
   if (typeof image === "string" && image.length <= 200_000) {
     if (/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)) return image;
@@ -64,9 +77,9 @@ function createWirePayments(db, transaction) {
       const returnUrl = new URL("/", config.base);
       returnUrl.hash = `/payment?order=${encodeURIComponent(order.order_number)}`;
       const insertion = db.prepare(`
-        INSERT INTO wire_payments(order_id, attempt_key, payment_amount, operator_id, return_url, reserved_for_wire)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(orderId, randomUUID(), order.total, config.operator, returnUrl.href, Number(reserving));
+        INSERT INTO wire_payments(order_id, attempt_key, payment_amount, operator_id, return_url, reserved_for_wire, checkout_mode)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(orderId, randomUUID(), order.total, config.operator, returnUrl.href, Number(reserving), config.mode);
       return byId.get(insertion.lastInsertRowid);
     });
   }
@@ -165,18 +178,24 @@ function createWirePayments(db, transaction) {
   }
 
   async function result(attempt, intent) {
-    const resumable = active.has(attempt?.payment_status) && attempt.checkout_url &&
+    const payable = active.has(attempt?.payment_status) &&
       (!attempt.expires_at || attempt.expires_at > unixNow());
-    const qrImage = resumable ? await qrImageFor(intent, attempt.operator_id) : "";
+    const qr = payable && intent?.status === "requires_action" && intent.selected_operator === attempt.operator_id &&
+      intent.next_action?.type === "qr" ? intent.next_action.qr : undefined;
+    const qrImage = qr ? await qrImageFor(qr) : "";
+    const links = bankLinks(qr);
     return {
       paymentStatus: attempt?.payment_status || "unpaid",
       ...(active.has(attempt?.payment_status) && attempt.expires_at && { expiresAt: attempt.expires_at }),
-      ...(resumable && { checkoutUrl: attempt.checkout_url }),
-      ...(qrImage && { qrImageUrl: qrImage })
+      ...(payable && attempt.checkout_url && { checkoutUrl: attempt.checkout_url }),
+      ...(qrImage && { qrImageUrl: qrImage }),
+      ...(links.length && { bankLinks: links }),
+      waitingForPayment: Boolean(active.has(attempt?.payment_status) && attempt.payment_intent_id &&
+        (!payable || ["requires_action", "processing", "requires_capture"].includes(intent?.status)))
     };
   }
 
-  async function start(attempt) {
+  async function start(attempt, config) {
     if (!active.has(attempt.payment_status)) return result(attempt);
     let intent;
     if (attempt.payment_intent_id) {
@@ -194,6 +213,24 @@ function createWirePayments(db, transaction) {
     }
     attempt = await reconcile(attempt, intent);
     if (!active.has(attempt.payment_status) || attempt.checkout_session_id) return result(attempt, intent);
+    if (attempt.checkout_mode === "direct") {
+      if (intent.status !== "requires_payment_method" || (attempt.expires_at && attempt.expires_at <= unixNow())) {
+        return result(attempt, intent);
+      }
+      if (attempt.payment_status === "failed") {
+        // Wire хуучин нэхэмжлэлийг хаасны дараа шинэ оролдлого нээнэ.
+        const closed = await api.request(`/v1/payment_intents/${intent.id}/cancel`, {}, `cancel-${attempt.attempt_key}`);
+        const previous = await reconcile(attempt, closed);
+        if (closed.status !== "canceled") return result(previous, closed);
+        return start(reserve(attempt.order_id, config), config);
+      }
+      if (unixNow() - attempt.created_at >= retryWindow) throw new Error("WIRE_REVIEW");
+      const confirmed = await api.request(`/v1/payment_intents/${intent.id}/confirm`, {
+        operator: attempt.operator_id,
+        return_url: attempt.return_url
+      }, `confirm-${attempt.attempt_key}`);
+      return result(await reconcile(attempt, confirmed), confirmed);
+    }
     if (intent.status !== "requires_payment_method") throw new Error("WIRE_REVIEW");
     const session = await api.request("/v1/checkout/sessions", {
       payment_intent: intent.id,
@@ -214,7 +251,7 @@ function createWirePayments(db, transaction) {
     const config = api.configuration();
     if (!config) throw new Error("WIRE_NOT_CONFIGURED");
     if (inFlight.has(orderId)) return inFlight.get(orderId);
-    const task = start(reserve(orderId, config)).finally(() => inFlight.delete(orderId));
+    const task = start(reserve(orderId, config), config).finally(() => inFlight.delete(orderId));
     inFlight.set(orderId, task);
     return task;
   }

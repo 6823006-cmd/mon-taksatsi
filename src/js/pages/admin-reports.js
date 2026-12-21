@@ -58,13 +58,14 @@ export function renderReports(root) {
         ${table(["Бүтээгдэхүүн", "Тоо", "Дүн"], topProducts.map(row => [row.name, row.quantity, money(row.total)]))}
         <button type="button" class="button is-success is-light" data-products-csv>Бүтээгдэхүүний CSV татах</button>
       ` : "<p>QPay-аар баталгаажсан борлуулалт бүртгэгдээгүй байна.</p>";
-      const transactionHeaders = ["Захиалга", "Төлбөр", "Хүргэлтийн төлөв", "Дүн", "Төлсөн цаг", "Гүйлгээ"];
+      const transactionHeaders = ["Захиалга", "Төлбөр", "Хүргэлтийн төлөв", "Дүн (₮)", "Төлсөн цаг", "Нэхэмжлэл", "Гүйлгээ"];
       const transactionRows = transactions.map(row => [row.orderNumber, PAYMENT_LABELS[row.paymentStatus],
-        row.deliveryStatus, money(row.amount), row.paidAt || "—", row.reference || "—"]);
+        row.deliveryStatus, Number(row.amount), row.paidAt || "—", row.invoiceReference || "—", row.reference || "—"]);
       result.innerHTML = `<p class="admin-paid-total">Баталгаажсан нийт орлого <strong>${money(paidTotal)}</strong></p>
         ${breakdown}
         ${transactionRows.length ? `<h2 class="mt-5">Сүүлийн төлбөрүүд</h2>
-          ${table(transactionHeaders, transactionRows)}
+          ${table(transactionHeaders, transactionRows.map(([order, payment, delivery, amount, ...references]) =>
+            [order, payment, delivery, money(amount), ...references]))}
           <button type="button" class="button is-success is-light" data-transactions-csv>Төлбөрийн дэлгэрэнгүй CSV</button>` : ""}`;
       result.querySelector("[data-transactions-csv]")?.addEventListener("click", () =>
         csvDownload("mon-taksatsi-payments.csv", [transactionHeaders, ...transactionRows]));

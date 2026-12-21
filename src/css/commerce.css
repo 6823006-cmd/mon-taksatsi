@@ -122,6 +122,27 @@
   padding-top: 1rem;
   border-top: 1px solid var(--store-border);
 }
+.mt-payment-banks { margin-top: 1rem; color: var(--store-ink); }
+.mt-payment-banks summary { width: fit-content; cursor: pointer; font-weight: 650; }
+.mt-payment-banks ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin: .65rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mt-payment-banks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: .75rem;
+  border: 1px solid var(--store-border);
+  border-radius: .55rem;
+  color: var(--store-ink);
+  background: var(--store-sage);
+}
+.mt-payment-banks a:hover { text-decoration: underline; }
 .mt-payment-info { flex: 1 1 19rem; min-width: 0; }
 .mt-payment-info > p { margin: .6rem 0; }
 .mt-payment-total {
@@ -191,8 +212,8 @@
   right: -.3rem;
   bottom: -.23rem;
   color: #275c3f;
-  text-shadow: 0 1px #e2f3d8, 0 3px 5px #17392c44;
-  font-size: 55%;
+  text-shadow: 1px 1px #153c2a, 2px 2px #153c2a, 0 -1px #d6efc7, 0 5px 7px #17392c57;
+  font-size: 65%;
   transform-origin: bottom center;
 }
 .mt-receipt-tree .fa-seedling { position: absolute; inset: 0; opacity: 0; }
@@ -246,9 +267,9 @@
   to { opacity: 1; transform: perspective(400px) rotateY(0); }
 }
 @keyframes mt-receipt-growth {
-  from { opacity: 0; transform: scale(.35) rotate(-14deg); }
-  70% { transform: scale(1.08) rotate(7deg); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; transform: perspective(160px) rotateY(-42deg) scale(.35) rotate(-14deg); }
+  70% { transform: perspective(160px) rotateY(14deg) scale(1.08) rotate(7deg); }
+  to { opacity: 1; transform: perspective(160px) rotateY(0) scale(1); }
 }
 @keyframes mt-payment-notice { from { box-shadow: 0 0 0 0 #b79a5460; } to { box-shadow: 0 0 0 .55rem #b79a5400; } }
 @keyframes mt-receipt-seedling { 35%, 65% { opacity: 1; } }

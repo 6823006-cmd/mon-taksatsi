@@ -16,6 +16,7 @@ async function sendOrderEmail(order, customer, items) {
   const lines = items.map(item =>
     `${item.name} — ${item.quantity} ш — ${item.price} ₮`
   ).join("\n");
+  const waitingForWire = order.paymentMethod === "wire";
 
   const body = [
     `Захиалгын дугаар: ${order.orderNumber}`,
@@ -29,7 +30,7 @@ async function sendOrderEmail(order, customer, items) {
     lines,
     "",
     `Нийт: ${order.total} ₮`,
-    `Төлөв: ${order.status}`,
+    `Төлөв: ${waitingForWire ? "QPay төлбөр хүлээгдэж байна" : order.status}`,
     "",
     "Ойн Таксаци ХХК"
   ].join("\n");
@@ -38,7 +39,9 @@ async function sendOrderEmail(order, customer, items) {
     {
       to: customer.email,
       subject: `Ойн Таксаци — ${order.orderNumber}`,
-      text: `Сайн байна уу!\nТаны захиалга бүртгэгдлээ.\n\n${body}`
+      text: `Сайн байна уу!\n${waitingForWire
+        ? "Таны захиалгын мэдээллийг хүлээн авлаа. QPay төлбөр баталгаажсаны дараа захиалга үргэлжилнэ."
+        : "Таны захиалга бүртгэгдлээ."}\n\n${body}`
     }
   ];
 

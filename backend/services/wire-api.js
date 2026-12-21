@@ -13,7 +13,8 @@ function configuration() {
       ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
     if ((base.protocol !== "https:" && !(local && base.protocol === "http:")) ||
         base.username || base.password || !/^[a-z0-9_-]{1,50}$/i.test(operator)) return null;
-    return { operator, base };
+    const mode = process.env.WIRE_QPAY_MODE === "hosted" ? "hosted" : "direct";
+    return { operator, base, mode };
   } catch {
     return null;
   }

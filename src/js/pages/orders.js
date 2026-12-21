@@ -51,10 +51,12 @@ function renderProgress(status, pickup) {
 function renderOrder(order) {
   const items = Array.isArray(order.items) ? order.items : [];
   const quantity = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-  const status = order.status || "Шинэ";
+  const awaitingWire = order.paymentMethod === "wire" && order.paymentStatus !== "paid" && order.status !== "Цуцлагдсан";
+  const status = awaitingWire ? "Шинэ" : order.status || "Шинэ";
   const pickup = order.fulfillment === "pickup";
   const [tone, description] = ORDER_STATUSES.get(status) || ["unknown", "Захиалгын одоогийн төлөв."];
-  const progressMessage = pickup && tone === "complete" ? "Та захиалгаа хүлээн авсан байна." :
+  const progressMessage = awaitingWire ? "Төлбөр баталгаажсаны дараа захиалга үргэлжилнэ." :
+    pickup && tone === "complete" ? "Та захиалгаа хүлээн авсан байна." :
     pickup && tone === "shipping" ? "Таны захиалга очиж авахад бэлэн." : description;
   const date = orderDate(order.createdAt);
   const money = paymentMoney(order.total);
@@ -68,7 +70,9 @@ function renderOrder(order) {
             ? "<p>Огноо тодорхойгүй</p>"
             : `<time datetime="${date.toISOString()}">${date.toLocaleString("mn-MN")}</time>`}
         </div>
-        <span class="mt-orders-status" data-tone="${tone}">${escapeHTML(statusLabel(status, pickup))}</span>
+        <span class="mt-orders-status" data-tone="${tone}">${escapeHTML(awaitingWire
+          ? PAYMENT_LABELS[order.paymentStatus] || PAYMENT_LABELS.unpaid
+          : statusLabel(status, pickup))}</span>
       </header>
 
       <div class="mt-orders-progress-box">
